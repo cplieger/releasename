@@ -22,8 +22,10 @@ type Reading struct {
 	// Episodes is each mark that names a season and its episodes, in the order of
 	// the name.
 	Episodes []Span
-	// Absolute is the episode or range the name states with no season, when
-	// HasAbsolute. A name with one of Episodes has none.
+	// Absolute is the episode or range the name states apart from a season, when
+	// HasAbsolute. A name with one of Episodes has none. Where HasSeason is set too
+	// ("Season 11 01"), the number may count in that season: do not take it for one of
+	// the whole show.
 	Absolute Range
 	// Leading is a bare number at the very start ("6 - A Golden Crown"), when
 	// HasLeading. It is an episode only where the season is known from elsewhere.
@@ -125,7 +127,7 @@ func Read(name string) Reading {
 			at = r.readAbsolute(&out)
 		}
 		out.Leading, out.HasLeading = leading(name)
-		out.Pack = out.HasSeason && !out.HasAbsolute && !r.partial && !r.isPart() && out.Extra == 0 && !r.statesEpisode()
+		out.Pack = out.HasSeason && !out.HasAbsolute && !r.partial && !r.isPart() && out.Extra == 0
 	}
 	out.Complete = !out.isOne() && completeRe.MatchString(name)
 	out.Start = r.start(at)
@@ -152,7 +154,7 @@ func (r *Reading) isOne() bool {
 	if len(r.Episodes) == 1 {
 		return r.Episodes[0].First == r.Episodes[0].Last
 	}
-	return r.HasAbsolute && r.Absolute.First == r.Absolute.Last
+	return r.HasAbsolute && !r.Bare && r.Absolute.First == r.Absolute.Last
 }
 
 // spans are the marks and, under a season stated before them, the episodes in
@@ -175,19 +177,38 @@ func (r *reading) spans() []Span {
 	return out
 }
 
-// isPart reports a part or volume behind the season ("S02 Part 2"), which is not the
-// whole of it.
+// isPart reports a part, volume or disc behind the season ("S02 Part 2", "S06.P1"),
+// which is not the whole of it.
 func (r *reading) isPart() bool {
 	for k := range r.toks {
-		if !r.behindSeason(k) || k+1 == len(r.toks) {
+		if !r.behindSeason(k) {
 			continue
 		}
-		switch strings.ToLower(r.toks[k].text) {
-		case "part", "pt", "vol", "volume", "cour", "disc":
-			if _, ok := number(r.toks[k+1].text); ok {
+		text := r.toks[k].text
+		word := cutNumber(text)
+		_, glued := number(text[len(word):])
+		switch strings.ToLower(word) {
+		case "p", "d":
+			if glued {
+				return true
+			}
+		case "part", "pt", "vol", "volume", "cour", "disc", "disk":
+			if glued || k+1 < len(r.toks) && isCount(r.toks[k+1].text) {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// isCount reports a number as "Part" has it behind it: "2", "II" or "Two".
+func isCount(s string) bool {
+	if _, ok := number(s); ok {
+		return true
+	}
+	switch strings.ToLower(s) {
+	case "i", "ii", "iii", "iv", "v", "one", "two", "three", "four", "five":
+		return true
 	}
 	return false
 }
@@ -210,21 +231,6 @@ func (r *reading) season() (season int, ok bool) {
 		}
 	}
 	return 0, false
-}
-
-// statesEpisode reports a marker, an episode with its letter or word, or bare
-// digits after a season.
-func (r *reading) statesEpisode() bool {
-	if len(r.shapes) > 0 {
-		return true
-	}
-	for i := range r.runs {
-		u := &r.runs[i]
-		if u.states() && (u.form.lettered() || r.afterSeason(u)) {
-			return true
-		}
-	}
-	return false
 }
 
 // absolute is the episode of a name with no season beside it, and its run, or nil:
@@ -251,11 +257,13 @@ func (r *reading) absolute() (e Range, u *run, bare bool) {
 }
 
 // The ranks of a number with no season: behind a dash with no more words after it
-// ("- 01 ["), behind a dash ("- 100 Years Quest"), behind a letter or word, spaced.
+// ("- 01 ["), behind a word ("Episode 5"), behind a dash ("- 100 Years Quest"),
+// behind an E, spaced.
 const (
 	dashedAlone = iota
+	spelledOut
 	dashed
-	wordNumbered
+	lettered
 	spacedNumber
 )
 
@@ -269,8 +277,10 @@ func (r *reading) rank(u *run) (rank int, ok bool) {
 			return dashedAlone, true
 		}
 		return dashed, true
-	case byE, byWord:
-		return wordNumbered, true
+	case byWord:
+		return spelledOut, true
+	case byE:
+		return lettered, true
 	case bySpace:
 		// Before the season it is the title's ("Show 99 - S01").
 		return spacedNumber, len(r.stated) == 0 || r.afterSeason(u)
@@ -281,19 +291,18 @@ func (r *reading) rank(u *run) (rank int, ok bool) {
 }
 
 // leading is the number a name begins with: one to three digits and one of
-// " ._-", so a resolution ("1080p") or a year ("2011 - ") is none.
+// " ._-", so a resolution ("1080p") or a year ("2011 - ") is none, nor is one that a
+// second number follows ("4-13 Title", "12.5").
 func leading(name string) (int, bool) {
 	end := digitEnd(name, 0)
-	if end == 0 || end > 3 || end == len(name) || !strings.ContainsRune(" ._-", rune(name[end])) || halfAt(name, end) {
+	if end == 0 || end > 3 || end == len(name) || !strings.ContainsRune(" ._-", rune(name[end])) {
+		return 0, false
+	}
+	if name[end] != ' ' && end+1 < len(name) && isDigit(name[end+1]) {
 		return 0, false
 	}
 	n, _ := strconv.Atoi(name[:end]) // at most three digits
 	return n, true
-}
-
-// halfAt reports whether the number that ends at end goes on as a half ("12.5").
-func halfAt(name string, end int) bool {
-	return end+1 < len(name) && name[end] == '.' && isDigit(name[end+1]) && (end+2 == len(name) || !isAlnum(name[end+2]))
 }
 
 // start is the first of a mark, a season and the absolute number at.

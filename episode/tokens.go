@@ -93,6 +93,7 @@ type run struct {
 	at     int
 	form   form
 	extra  bool // a number that counts specials ("OVA - 01")
+	plural bool // behind "Episodes", where a spaced dash joins a range
 	alone  bool // a byDash number with no more words behind it ("- 01 [", not "- 100 Years")
 }
 
@@ -205,7 +206,7 @@ func read(name string) reading {
 	rangeAt := -1 // the token right after a season statement of its own
 	for k := 0; k < len(toks); k++ {
 		t := toks[k]
-		if open && r.extend(t) {
+		if open && (r.extend(t) || r.extendMark(t)) {
 			continue
 		}
 		runs := len(r.runs)
@@ -217,11 +218,10 @@ func read(name string) reading {
 				continue
 			}
 			r.readMarkers(t)
-		case cross(t.text) != "":
-			x := cross(t.text)
-			season := t.text[:len(t.text)-len(x)-1]
+		case isCross(t.text):
+			season, nums := cross(t.text)
 			r.shapes = append(r.shapes, shape{season: season, at: t.at, cross: true})
-			r.runs = append(r.runs, run{nums: []string{x}, season: season, at: t.at + len(season) + 1, form: byMarker})
+			r.addRuns(nums, run{season: season, at: t.at + len(season) + 1, form: byMarker})
 		case lower[0] == 's' && len(lower) > 1 && digitEnd(lower, 1) == len(lower):
 			k, rangeAt = r.readSeason(toks, k)
 		case strings.HasPrefix(lower, "season"):
@@ -245,6 +245,7 @@ func (r *reading) readSeason(toks []token, k int) (last, anchor int) {
 		return k, -1
 	}
 	r.stated = append(r.stated, statement{digits: t.text[1:], at: t.at, end: t.at + len(t.text)})
+	r.partial = r.partial || isNumbered(toks, k+1)
 	if k+1 == len(toks) || !joinsMarker(toks[k+1].before) {
 		return k, k + 1
 	}
@@ -259,6 +260,16 @@ func (r *reading) readSeason(toks []token, k int) (last, anchor int) {
 	}
 	r.addRuns(nums, run{season: t.text[1:], at: toks[k+1].at, form: byMarker})
 	return k + 1, -1
+}
+
+// isNumbered reports a number at token k, right behind a season ("S01.07", "S2 [05]").
+// It may be an episode, so the name is no pack; which one it is stays open.
+func isNumbered(toks []token, k int) bool {
+	if k >= len(toks) || isTag(toks, k) {
+		return false
+	}
+	digits, ok := number(toks[k].text)
+	return ok && len(digits) <= maxDigits
 }
 
 // readGlued records a mark without its E: S0107 is S01E07.
@@ -277,6 +288,7 @@ func (r *reading) readSeasonWord(toks []token, k int) (last, anchor int) {
 			if digits != "" {
 				r.stated = append(r.stated, statement{digits: digits, at: toks[k-1].at, end: toks[k].at + len(toks[k].text), word: true})
 			}
+			r.partial = r.partial || isNumbered(toks, k+1)
 			return k, k + 1
 		}
 	}
@@ -285,6 +297,7 @@ func (r *reading) readSeasonWord(toks []token, k int) (last, anchor int) {
 		return k, -1
 	}
 	r.stated = append(r.stated, statement{digits: digits, at: toks[k].at, end: at + len(digits), word: true})
+	r.partial = r.partial || isNumbered(toks, k+used+1)
 	return k + used, k + used + 1
 }
 
@@ -355,7 +368,7 @@ func (r *reading) readNumber(toks []token, k int, lower string, anchored bool) i
 					r.partial = true
 					return k + used + 1
 				}
-				r.runs = append(r.runs, run{nums: []string{digits}, at: at, form: byWord})
+				r.runs = append(r.runs, run{nums: []string{digits}, at: at, form: byWord, plural: strings.HasSuffix(word, "s")})
 				return k + used
 			}
 			return k
@@ -430,6 +443,13 @@ func isDashed(t token) bool { return strings.HasSuffix(t.before, " - ") }
 // readDashed records the number digits behind a " - ", with the last one of a range
 // written the same way, and returns the last token it read.
 func (r *reading) readDashed(toks []token, k int, digits string) int {
+	// "Season 1 - 5" is five seasons.
+	if n := len(r.stated); n > 0 && len(digits) == 1 && k > 0 && r.stated[n-1].word && r.stated[n-1].end == toks[k-1].at+len(toks[k-1].text) {
+		if _, ok := number(toks[k-1].text); ok {
+			r.partial = true
+			return k
+		}
+	}
 	u := run{nums: []string{digits}, at: toks[k].at, form: byDash, alone: standsAlone(toks, k), extra: k > 0 && extraWord(toks, k-1) == ExtraSpecial}
 	last, isRange := dashedLast(toks, k)
 	if isRange {
@@ -465,7 +485,7 @@ func dashedLast(toks []token, k int) (digits string, ok bool) {
 
 // standsSpaced reports whether token k is a number between spaces and no tag's.
 func standsSpaced(toks []token, k int) bool {
-	return strings.HasSuffix(toks[k].before, " ") && spacedEnd(toks, k) && !isTag(toks, k)
+	return strings.HasSuffix(toks[k].before, " ") && spacedEnd(toks, k) && !isTag(toks, k) && !isDatePart(toks, k)
 }
 
 // spacedEnd reports whether a spaced number ends at token k: a space follows
@@ -474,11 +494,13 @@ func standsSpaced(toks []token, k int) bool {
 // resolution (".2010", ".1080p") is none.
 func spacedEnd(toks []token, k int) bool {
 	t := toks[k]
-	if strings.HasPrefix(t.after, " ") || k+1 == len(toks) && t.after == "" {
-		return true
-	}
+	return strings.HasPrefix(t.after, " ") || k+1 == len(toks) && t.after == "" || endsInSuffix(toks, k)
+}
+
+// endsInSuffix reports whether only a dotted file suffix follows token k.
+func endsInSuffix(toks []token, k int) bool {
 	tail := toks[k+1:]
-	if t.after != "." || len(tail) == 0 || len(tail) > maxSuffixes || tail[len(tail)-1].after != "" {
+	if toks[k].after != "." || len(tail) == 0 || len(tail) > maxSuffixes || tail[len(tail)-1].after != "" {
 		return false
 	}
 	for i, s := range tail {
@@ -502,27 +524,40 @@ func isTag(toks []token, k int) bool {
 	return isYear(n)
 }
 
+// isDatePart reports whether token k is the month or day of a date ("2020 09 24").
+func isDatePart(toks []token, k int) bool {
+	two := func(i int) bool { return i < len(toks) && len(toks[i].text) == 2 && digitEnd(toks[i].text, 0) == 2 }
+	year := func(i int) bool { return i >= 0 && digitEnd(toks[i].text, 0) == 4 && isYear(toks[i].text) }
+	return two(k) && (year(k-1) && two(k+1) || year(k-2) && two(k-1))
+}
+
 func isYear(digits string) bool {
 	return len(digits) == 4 && (digits[:2] == "19" || digits[:2] == "20")
 }
 
-// isMarkedHalf is isHalf behind a mark, where only ".5" is one and no channel count
-// ("S01E05.5.1").
+// isMarkedHalf is isHalf behind a mark, where only ".5" is one, and only before a file
+// suffix, a height or a space: "S01E05.5.1" has a channel count and "S06E14.5.to.9" a
+// title behind it.
 func isMarkedHalf(toks []token, k int) bool {
 	if k+1 >= len(toks) || toks[k].after != "." || toks[k+1].text != "5" {
 		return false
 	}
-	return toks[k+1].after != "." || k+2 == len(toks) || len(toks[k+2].text) > 1
+	return toks[k+1].after != "." || endsInSuffix(toks, k+1) || k+2 < len(toks) && isHeight(toks[k+2].text)
+}
+
+func isHeight(s string) bool {
+	end := digitEnd(s, 0)
+	return end >= 3 && end+1 == len(s) && (s[end]|0x20 == 'p' || s[end]|0x20 == 'i')
 }
 
 // standsAlone reports whether no more words follow the number of token k: the end, a
-// bracket, another " - " or the sign of a range does. A version or an END is no word.
+// file suffix, a bracket, another " - " or the sign of a range does. A version or an END is no word.
 func standsAlone(toks []token, k int) bool {
 	for k+1 < len(toks) && toks[k].after == " " && (version(toks[k+1].text) || toks[k+1].text == "END") {
 		k++
 	}
 	after := strings.TrimSpace(toks[k].after)
-	return k+1 == len(toks) || after != "" && strings.ContainsAny(after[:1], "[(-~+&")
+	return k+1 == len(toks) || endsInSuffix(toks, k) || after != "" && strings.ContainsAny(after[:1], "[(-~+&")
 }
 
 // extend joins t to the last run when a range joiner precedes it and t is a
@@ -530,18 +565,47 @@ func standsAlone(toks []token, k int) bool {
 // EP## after an EP##.
 func (r *reading) extend(t token) bool {
 	u := &r.runs[len(r.runs)-1]
-	var nums []string
-	e := false
-	if digits, ok := number(t.text); ok {
-		nums = []string{digits}
-	} else if u.form == byMarker || u.form == byE {
-		nums, e = eNumbers(t.text), true
-	} else if u.form == byWord && strings.HasPrefix(strings.ToLower(t.text), "ep") {
-		if digits, ok := number(t.text[2:]); ok {
-			nums = []string{digits}
-		}
+	nums, e := u.next(t)
+	if len(nums) == 0 || !joinsRange(t.before, e || u.plural, t.inside) && !joinsNext(t.before, u.nums[len(u.nums)-1], nums[0], e) {
+		return false
 	}
-	if len(nums) == 0 || !joinsRange(t.before, e, t.inside) && !joinsNext(t.before, u.nums[len(u.nums)-1], nums[0]) {
+	u.nums = append(u.nums, nums...)
+	return true
+}
+
+// next reads t as numbers in u's notation; e reports those of an E##.
+func (u *run) next(t token) (nums []string, e bool) {
+	if digits, ok := number(t.text); ok {
+		return []string{digits}, false
+	}
+	switch u.form {
+	case byMarker, byE:
+		if x := t.text[1:]; t.text[0]|0x20 == 'x' && t.before == "-" && len(x) > 1 && digitEnd(x, 0) == len(x) {
+			return []string{x}, false // "1x01-x03"
+		}
+		return eNumbers(t.text), true
+	case byWord:
+		if digits, ok := number(strings.TrimPrefix(strings.ToLower(t.text), "ep")); ok {
+			return []string{digits}, false
+		}
+	case byDash, bySpace, byRange:
+		// bare digits go on with bare digits alone
+	}
+	return nil, false
+}
+
+// extendMark joins a whole mark to the one before it: "S01E01-S01E12" and
+// "1x01-1x03" are ranges.
+func (r *reading) extendMark(t token) bool {
+	u := &r.runs[len(r.runs)-1]
+	if j := strings.Trim(t.before, " "); u.form != byMarker || j != "-" && j != "~" {
+		return false
+	}
+	season, nums := cross(t.text)
+	if m := markerRe.FindStringSubmatchIndex(t.text); len(m) > 1 && m[0] == 0 && m[1] == len(t.text) {
+		season, nums = t.text[m[2]:m[3]], []string{t.text[m[4]:m[5]]}
+	}
+	if len(nums) == 0 || strings.TrimLeft(season, "0") != strings.TrimLeft(u.season, "0") {
 		return false
 	}
 	u.nums = append(u.nums, nums...)
@@ -578,21 +642,19 @@ func joinsMarker(sep string) bool {
 }
 
 // joinsRange reports whether sep joins two numbers into a range: a hyphen, a
-// tilde with optional spaces, a dot before an E## ("E01.E02") or, inside
-// brackets, a spaced hyphen. Outside them a " - " parts a title's number from
-// an episode's ("Show 100 - 05").
-func joinsRange(sep string, beforeE, inside bool) bool {
+// tilde with optional spaces, or a spaced hyphen before an E##, behind "Episodes" or
+// inside brackets. Elsewhere a " - " parts a title's number from an episode's ("Show
+// 100 - 05").
+func joinsRange(sep string, lettered, inside bool) bool {
 	j := strings.Trim(sep, " ")
-	return sep == "-" || j == "~" || inside && j == "-" || beforeE && sep == "."
+	return sep == "-" || j == "~" || (inside || lettered) && j == "-"
 }
 
-// joinsNext reports whether sep is a "+" or "&" between a number and the next one
-// ("10+11"): two episodes in one file.
-func joinsNext(sep, number, next string) bool {
-	if j := strings.Trim(sep, " "); j != "+" && j != "&" {
-		return false
-	}
-	return follows(number, next)
+// joinsNext reports whether sep parts a number from the next one, two episodes in one
+// file: a "+" or "&" ("10+11"), or a dot or space before an E## ("E09 E10").
+func joinsNext(sep, number, next string, beforeE bool) bool {
+	j := strings.Trim(sep, " ")
+	return (j == "+" || j == "&" || beforeE && (sep == "." || sep == " ")) && follows(number, next)
 }
 
 // joinsNumber reports whether a range joiner parts token k from a number.
@@ -618,20 +680,28 @@ func crc(s string) bool {
 	return true
 }
 
-// cross returns the episode digits of a whole ##x## token, or "". The episode
-// half needs two or three digits, as real notation pads ("01x08") while an
-// aspect ratio does not ("4x3", "16x9"); a resolution ("1920x1080") is too wide
-// for either half, and "0x539" is a hexadecimal number.
-func cross(s string) string {
+// cross returns the season and episodes of a whole ##x## token ("1x05", "1x01x02"), or
+// nothing. The episode half needs two or three digits, as real notation pads
+// ("01x08") while an aspect ratio does not ("4x3", "16x9"); a resolution
+// ("1920x1080") is too wide for either half, and "0x539" is a hexadecimal number.
+func cross(s string) (season string, nums []string) {
 	x := digitEnd(s, 0)
-	if x == 0 || x > 2 || x == len(s) || s[x]|0x20 != 'x' {
-		return ""
+	if x == 0 || x > 2 {
+		return "", nil
 	}
-	end := digitEnd(s, x+1)
-	if end != len(s) || end-x-1 < 2 || end-x-1 > 3 || s[0] == '0' && x == 1 && end-x-1 == 3 {
-		return ""
+	for i := x; i < len(s); {
+		end := digitEnd(s, i+1)
+		if n := end - i - 1; s[i]|0x20 != 'x' || n < 2 || n > 3 || n == 3 && s[:x] == "0" {
+			return "", nil
+		}
+		nums, i = append(nums, s[i+1:end]), end
 	}
-	return s[x+1:]
+	return s[:x], nums
+}
+
+func isCross(s string) bool {
+	_, nums := cross(s)
+	return nums != nil
 }
 
 // eNumbers reads a token of E## runs ("E05", "E01E02") with an optional

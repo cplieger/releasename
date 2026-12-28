@@ -13,7 +13,7 @@ func (r *reading) extra() Extra {
 		if kind == 0 || r.joined(k) {
 			continue
 		}
-		if ownsNoTitle(r.toks, k) || len(r.shapes) == 0 && (r.behindSeason(k) || standsLast(r.toks, k)) {
+		if ownsNoTitle(r.toks, k) || len(r.shapes) == 0 && !r.inTitle(k) && (r.behindSeason(k) || standsLast(r.toks, k)) {
 			if kind == ExtraTheme {
 				return kind
 			}
@@ -23,6 +23,21 @@ func (r *reading) extra() Extra {
 		}
 	}
 	return found
+}
+
+// inTitle reports whether token k stands behind an episode's number with a word
+// between them, in the episode's title ("- 07 - Pool Opening").
+func (r *reading) inTitle(k int) bool {
+	for i := range r.runs {
+		u := &r.runs[i]
+		if u.form == bySpace || u.extra || u.at >= r.toks[k].at {
+			continue
+		}
+		if before := r.toks[k-1].text; !isDigit(before[len(before)-1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // joined reports whether token k is one more thing in a release ("S01 + OVA").
