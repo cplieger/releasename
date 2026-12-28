@@ -68,6 +68,9 @@ func ownsNoTitle(toks []token, k int) bool {
 	case "NCOP", "NCED", "OVA", "OAD", "CREDITLESS", "TEXTLESS":
 		return true
 	}
+	if word == "SP" && word != toks[k].text {
+		return true // "SP06"
+	}
 	return isThemeWord(word) && k > 0 && (strings.EqualFold(toks[k-1].text, "clean") || toks[k-1].text == "NC")
 }
 

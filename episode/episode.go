@@ -177,11 +177,12 @@ func (r *reading) spans() []Span {
 	return out
 }
 
-// isPart reports a part, volume or disc behind the season ("S02 Part 2", "S06.P1"),
+// isPart reports a part, volume or disc beside the season ("S02 Part 2", "S06.P1"),
 // which is not the whole of it.
 func (r *reading) isPart() bool {
 	for k := range r.toks {
-		if !r.behindSeason(k) {
+		before := k+2 < len(r.toks) && len(r.stated) > 0 && r.stated[0].at == r.toks[k+2].at // "Vol.1.S04"
+		if !r.behindSeason(k) && !before {
 			continue
 		}
 		text := r.toks[k].text
@@ -256,38 +257,44 @@ func (r *reading) absolute() (e Range, u *run, bare bool) {
 	return Range{}, nil, false
 }
 
-// The ranks of a number with no season: behind a dash with no more words after it
-// ("- 01 ["), behind a word ("Episode 5"), behind a dash ("- 100 Years Quest"),
-// behind an E, spaced.
+// The ranks of a number with no season: behind a word ("Episode 7 - 42"), behind a
+// dash with no more words after it ("- 01 ["), behind a word in a bracket, behind a
+// dash ("- 100 Years Quest"), behind an E, spaced.
 const (
-	dashedAlone = iota
-	spelledOut
+	spelledOut = iota
+	dashedAlone
+	bracketed
 	dashed
 	lettered
 	spacedNumber
 )
 
 func (r *reading) rank(u *run) (rank int, ok bool) {
-	if _, _, isRange := u.span(); !u.readsAlone() || u.extra && len(r.stated) > 0 || len(u.nums) > 1 && !isRange && !u.form.lettered() {
+	if !r.countsAlone(u) {
 		return 0, false
 	}
-	switch u.form {
-	case byDash:
-		if u.alone {
-			return dashedAlone, true
-		}
-		return dashed, true
-	case byWord:
+	switch {
+	case u.form == byWord && !u.inside && !u.extra:
 		return spelledOut, true
-	case byE:
+	case u.form == byWord:
+		return bracketed, true
+	case u.form == byDash && u.alone:
+		return dashedAlone, true
+	case u.form == byDash:
+		return dashed, true
+	case u.form == byE:
 		return lettered, true
-	case bySpace:
-		// Before the season it is the title's ("Show 99 - S01").
-		return spacedNumber, len(r.stated) == 0 || r.afterSeason(u)
-	case byMarker, byRange:
-		// a marker has its season, and a bare range in a bracket counts files
 	}
-	return 0, false
+	// Before the season a spaced number is the title's ("Show 99 - S01"). A mark has its
+	// season, and a bare range in a bracket counts files.
+	return spacedNumber, u.form == bySpace && (len(r.stated) == 0 || r.afterSeason(u))
+}
+
+// countsAlone reports whether u can number an episode with no season: it reads by its
+// own digits, is no special of a season, and bare numbers in a row are a range.
+func (r *reading) countsAlone(u *run) bool {
+	_, _, isRange := u.span()
+	return u.readsAlone() && (!u.extra || len(r.stated) == 0) && (len(u.nums) == 1 || isRange || u.form.lettered())
 }
 
 // leading is the number a name begins with: one to three digits and one of

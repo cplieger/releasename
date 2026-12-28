@@ -93,6 +93,9 @@ type run struct {
 	at     int
 	form   form
 	extra  bool // a number that counts specials ("OVA - 01")
+	cross  bool // a ##x## mark
+	inside bool // in a bracket
+	wide   bool // the last number has its own E: "E999-E1000"
 	plural bool // behind "Episodes", where a spaced dash joins a range
 	alone  bool // a byDash number with no more words behind it ("- 01 [", not "- 100 Years")
 }
@@ -136,7 +139,8 @@ func (u *run) span() (first, last int, ok bool) {
 		prev = n
 	}
 	first, _ = strconv.Atoi(u.nums[0])
-	return first, prev, prev <= maxLooseEpisode || u.form != byRange && len(u.nums[0]) == len(u.nums[len(u.nums)-1])
+	wider := len(u.nums[len(u.nums)-1]) - len(u.nums[0])
+	return first, prev, prev <= maxLooseEpisode || u.form != byRange && wider == 0 || u.wide && wider == 1
 }
 
 // episodes returns the episodes a stating run names: its range, else its first
@@ -206,33 +210,42 @@ func read(name string) reading {
 	rangeAt := -1 // the token right after a season statement of its own
 	for k := 0; k < len(toks); k++ {
 		t := toks[k]
+		if isMarkedHalf(toks, k) && (isMark(t.text) || open && eNumbers(t.text) != nil) {
+			r.readHalf(t)
+			k, open = k+1, false
+			continue
+		}
 		if open && (r.extend(t) || r.extendMark(t)) {
 			continue
 		}
 		runs := len(r.runs)
-		lower := strings.ToLower(t.text)
-		switch {
-		case markerRe.MatchString(t.text):
-			if isMarkedHalf(toks, k) {
-				k = r.readHalfMark(toks, k)
-				continue
-			}
-			r.readMarkers(t)
-		case isCross(t.text):
-			season, nums := cross(t.text)
-			r.shapes = append(r.shapes, shape{season: season, at: t.at, cross: true})
-			r.addRuns(nums, run{season: season, at: t.at + len(season) + 1, form: byMarker})
-		case lower[0] == 's' && len(lower) > 1 && digitEnd(lower, 1) == len(lower):
-			k, rangeAt = r.readSeason(toks, k)
-		case strings.HasPrefix(lower, "season"):
-			k, rangeAt = r.readSeasonWord(toks, k)
-		case t.inside && crc(t.text):
-		default:
-			k = r.readNumber(toks, k, lower, k == rangeAt || t.leads)
-		}
+		k, rangeAt = r.readToken(toks, k, rangeAt)
 		open = len(r.runs) > runs
 	}
 	return r
+}
+
+// readToken reads token k and returns the last token it read and the one right after
+// the latest season statement of its own, or -1.
+func (r *reading) readToken(toks []token, k, rangeAt int) (last, anchor int) {
+	t := toks[k]
+	lower := strings.ToLower(t.text)
+	switch {
+	case markerRe.MatchString(t.text):
+		r.readMarkers(t)
+	case isCross(t.text):
+		season, nums := cross(t.text)
+		r.shapes = append(r.shapes, shape{season: season, at: t.at, cross: true})
+		r.addRuns(nums, run{season: season, at: t.at + len(season) + 1, form: byMarker, cross: true})
+	case lower[0] == 's' && len(lower) > 1 && digitEnd(lower, 1) == len(lower):
+		return r.readSeason(toks, k)
+	case strings.HasPrefix(lower, "season"):
+		return r.readSeasonWord(toks, k)
+	case t.inside && crc(t.text):
+	default:
+		return r.readNumber(toks, k, lower, k == rangeAt || t.leads), rangeAt
+	}
+	return k, rangeAt
 }
 
 // readSeason records an S## token, with the E## token after it as a marker
@@ -260,6 +273,12 @@ func (r *reading) readSeason(toks []token, k int) (last, anchor int) {
 	}
 	r.addRuns(nums, run{season: t.text[1:], at: toks[k+1].at, form: byMarker})
 	return k + 1, -1
+}
+
+// isSeasonEnd reports whether the latest season statement ends with t.
+func (r *reading) isSeasonEnd(t token) bool {
+	n := len(r.stated)
+	return n > 0 && r.stated[n-1].end == t.at+len(t.text)
 }
 
 // isNumbered reports a number at token k, right behind a season ("S01.07", "S2 [05]").
@@ -301,15 +320,19 @@ func (r *reading) readSeasonWord(toks []token, k int) (last, anchor int) {
 	return k + used, k + used + 1
 }
 
-// readHalfMark records the season of "S01E21.5", which names no episode.
-func (r *reading) readHalfMark(toks []token, k int) (last int) {
-	t := toks[k]
-	m := markerRe.FindStringSubmatchIndex(t.text)
-	r.shapes = append(r.shapes, shape{season: t.text[m[2]:m[3]], at: t.at + m[0]})
-	r.stated = append(r.stated, statement{digits: t.text[m[2]:m[3]], at: t.at + m[0], end: t.at + m[3]})
+// readHalf records the season of a mark that goes on as a half ("S01E21.5",
+// "1x21.5"), which names no episode.
+func (r *reading) readHalf(t token) {
 	r.partial = true
-	return k + 1
+	if m := markerRe.FindStringSubmatchIndex(t.text); len(m) > 3 {
+		r.shapes = append(r.shapes, shape{season: t.text[m[2]:m[3]], at: t.at + m[0]})
+		r.stated = append(r.stated, statement{digits: t.text[m[2]:m[3]], at: t.at + m[0], end: t.at + m[3]})
+	} else if season, nums := cross(t.text); nums != nil {
+		r.shapes = append(r.shapes, shape{season: season, at: t.at, cross: true})
+	}
 }
+
+func isMark(s string) bool { return markerRe.MatchString(s) || isCross(s) }
 
 // readMarkers records every S##E## marker in t with a run at its episode, the
 // last one with the E## runs glued after it ("S01E01E02").
@@ -368,7 +391,7 @@ func (r *reading) readNumber(toks []token, k int, lower string, anchored bool) i
 					r.partial = true
 					return k + used + 1
 				}
-				r.runs = append(r.runs, run{nums: []string{digits}, at: at, form: byWord, plural: strings.HasSuffix(word, "s")})
+				r.runs = append(r.runs, run{nums: []string{digits}, at: at, form: byWord, inside: t.inside, plural: strings.HasSuffix(word, "s")})
 				return k + used
 			}
 			return k
@@ -393,6 +416,8 @@ func (r *reading) readE(toks []token, k int) (last int, ok bool) {
 	case isHalf(toks, k):
 		r.partial = true
 		return k + 1, true
+	case k > 0 && r.isSeasonEnd(toks[k-1]):
+		r.addRuns(nums, run{season: r.stated[len(r.stated)-1].digits, at: toks[k].at, form: byMarker}) // "Season.2.E5"
 	default:
 		r.addRuns(nums, run{at: toks[k].at, form: byE, extra: behind == ExtraSpecial})
 	}
@@ -444,7 +469,7 @@ func isDashed(t token) bool { return strings.HasSuffix(t.before, " - ") }
 // written the same way, and returns the last token it read.
 func (r *reading) readDashed(toks []token, k int, digits string) int {
 	// "Season 1 - 5" is five seasons.
-	if n := len(r.stated); n > 0 && len(digits) == 1 && k > 0 && r.stated[n-1].word && r.stated[n-1].end == toks[k-1].at+len(toks[k-1].text) {
+	if len(digits) == 1 && k > 0 && r.isSeasonEnd(toks[k-1]) && r.stated[len(r.stated)-1].word {
 		if _, ok := number(toks[k-1].text); ok {
 			r.partial = true
 			return k
@@ -477,7 +502,7 @@ func dashedLast(toks []token, k int) (digits string, ok bool) {
 		return "", false
 	}
 	after := strings.TrimSpace(toks[k+1].after)
-	if len(toks) > k+2 && (after == "" || !strings.ContainsAny(after[:1], "[(")) {
+	if len(toks) > k+2 && !endsInSuffix(toks, k+1) && (after == "" || !strings.ContainsAny(after[:1], "[(")) {
 		return "", false
 	}
 	return number(toks[k+1].text)
@@ -519,10 +544,12 @@ func isTag(toks []token, k int) bool {
 	case k+1 < len(toks) && (strings.EqualFold(toks[k+1].text, "bit") || strings.EqualFold(toks[k+1].text, "bits")):
 		return true
 	case k > 0 && (strings.EqualFold(toks[k-1].text, "h") || strings.EqualFold(toks[k-1].text, "x")):
-		return n == "264" || n == "265" || n == "266"
+		return isCodec(n)
 	}
 	return isYear(n)
 }
+
+func isCodec(digits string) bool { return digits == "264" || digits == "265" || digits == "266" }
 
 // isDatePart reports whether token k is the month or day of a date ("2020 09 24").
 func isDatePart(toks []token, k int) bool {
@@ -566,11 +593,22 @@ func standsAlone(toks []token, k int) bool {
 func (r *reading) extend(t token) bool {
 	u := &r.runs[len(r.runs)-1]
 	nums, e := u.next(t)
-	if len(nums) == 0 || !joinsRange(t.before, e || u.plural, t.inside) && !joinsNext(t.before, u.nums[len(u.nums)-1], nums[0], e) {
+	if len(nums) == 0 {
 		return false
 	}
-	u.nums = append(u.nums, nums...)
-	return true
+	last := u.nums[len(u.nums)-1]
+	if joinsRange(t.before, e || u.plural, t.inside) || joinsNext(t.before, last, nums[0], e) {
+		u.nums, u.wide = append(u.nums, nums[0]), e
+		if rest := nums[1:]; len(rest) > 0 {
+			r.addRuns(rest, run{season: u.season, at: t.at, form: u.form})
+		}
+		return true
+	}
+	if j := strings.Trim(t.before, " "); e && (j == "+" || j == "&") {
+		r.addRuns(nums, run{season: u.season, at: t.at, form: u.form}) // "E01+E03"
+		return true
+	}
+	return false
 }
 
 // next reads t as numbers in u's notation; e reports those of an E##.
@@ -580,7 +618,7 @@ func (u *run) next(t token) (nums []string, e bool) {
 	}
 	switch u.form {
 	case byMarker, byE:
-		if x := t.text[1:]; t.text[0]|0x20 == 'x' && t.before == "-" && len(x) > 1 && digitEnd(x, 0) == len(x) {
+		if x := t.text[1:]; u.cross && t.text[0]|0x20 == 'x' && len(x) > 1 && digitEnd(x, 0) == len(x) && !isCodec(x) {
 			return []string{x}, false // "1x01-x03"
 		}
 		return eNumbers(t.text), true
@@ -602,13 +640,13 @@ func (r *reading) extendMark(t token) bool {
 		return false
 	}
 	season, nums := cross(t.text)
-	if m := markerRe.FindStringSubmatchIndex(t.text); len(m) > 1 && m[0] == 0 && m[1] == len(t.text) {
+	if m := markerRe.FindStringSubmatchIndex(t.text); len(m) > 1 && m[0] == 0 && (m[1] == len(t.text) || version(t.text[m[1]:])) {
 		season, nums = t.text[m[2]:m[3]], []string{t.text[m[4]:m[5]]}
 	}
 	if len(nums) == 0 || strings.TrimLeft(season, "0") != strings.TrimLeft(u.season, "0") {
 		return false
 	}
-	u.nums = append(u.nums, nums...)
+	u.nums, u.wide = append(u.nums, nums...), true
 	return true
 }
 

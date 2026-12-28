@@ -156,6 +156,7 @@ func TestRead(t *testing.T) {
 		{"[Grp] Re:ZERO S02 Part 2 [1080p]", "season 2"},
 		{"[Grp] Sword Art Online NCOP E02 [BD]", "theme"},
 		{"Show OVA02", "abs 2, special"},
+		{"Pop.Team.Epic.SP06.Episode.11.Story.Part.Clean.1080p", "abs 11, special"},
 		{"Pop.Team.Epic.SP04.Felt.Model.Female.Version.1080p", "abs 4, special"},
 		{"One Piece - 0570 v2 (WEB 1080p)", "abs 570"},
 		{"Dirty Pair - 26 END (BDRip 1440x1080p)", "abs 26"},
@@ -185,6 +186,22 @@ func TestRead(t *testing.T) {
 		{"Show - 1x01x02 - Title", "S1E1-2"},
 		{"Show - 1x01-1x03 - Title", "S1E1-3"},
 		{"Show - Episode 5 - 12 Angry Men", "abs 5"},
+
+		{"Doctor.Who.2005.S01E01+E03.1080p", "S1E1, S1E3"},
+		{"Doctor.Who.2005.S01E01-E03E05.1080p", "S1E1-3, S1E5"},
+		{"Air.Gear.S01E01-S01E12v2.1080p", "S1E1-12"},
+		{"[Grp] One Piece - 109 - 110.mkv", "abs 109-110"},
+		{"One.Piece.E999-E1000.1080p", "abs 999-1000"},
+		{"The.Office.US.S02E01-x264.en.srt", "S2E1"},
+		{"Air.Gear.S01E20-S01E21.5.1080p.BluRay", "S1E20"},
+		{"Air.Gear.S01E20-E21.5.1080p.BluRay", "S1E20"},
+		{"Air.Gear.1x21.5.1080p.BluRay", "season 1"},
+
+		// An episode behind its word, and a season with its letter or part apart.
+		{"Doctor Who - Episode 7 - 42.en.srt", "abs 7"},
+		{"[Grp] Show - 05 (Ep 17) [1080p]", "abs 5"},
+		{"Severance.Season.2.E5.1080p.WEB-DL", "S2E5"},
+		{"Stranger.Things.Vol.1.S04.1080p.NF.WEB-DL", "season 4"},
 
 		// A file suffix, a title that begins with a number, a date, the latest season.
 		{"[Grp] Uma Musume Pretty Derby - 01.mkv", "abs 1"},
