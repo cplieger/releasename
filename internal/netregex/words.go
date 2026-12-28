@@ -39,21 +39,26 @@ func words(re *syntax.Regexp) (set []string, whole bool) {
 			return append(set, ""), true
 		}
 	case syntax.OpAlternate:
-		whole = true
-		for _, sub := range re.Sub {
-			more, all := words(sub)
-			if more == nil || len(set)+len(more) > maxWords {
-				return nil, false
-			}
-			set, whole = append(set, more...), whole && all
-		}
-		return set, whole
+		return alternateWords(re.Sub)
 	case syntax.OpConcat:
 		return concatWords(re.Sub)
 	default:
 		// a star or any character states no word
 	}
 	return nil, false
+}
+
+// alternateWords needs a word from every branch.
+func alternateWords(subs []*syntax.Regexp) (set []string, whole bool) {
+	whole = true
+	for _, sub := range subs {
+		more, all := words(sub)
+		if more == nil || len(set)+len(more) > maxWords {
+			return nil, false
+		}
+		set, whole = append(set, more...), whole && all
+	}
+	return set, whole
 }
 
 // classWords are the characters of a small ASCII class.
@@ -140,7 +145,7 @@ func (f *finder) in(s string) bool {
 	}
 	for i := range len(s) {
 		for _, w := range f.byFirst[s[i]] {
-			if len(s)-i >= len(w) && equalFold(s[i:i+len(w)], w) {
+			if len(s)-i >= len(w) && strings.EqualFold(s[i:i+len(w)], w) {
 				return true
 			}
 		}
@@ -149,18 +154,4 @@ func (f *finder) in(s string) bool {
 		}
 	}
 	return false
-}
-
-// equalFold compares s with the lower-case w of its length.
-func equalFold(s, w string) bool {
-	for i := range len(w) {
-		c := s[i]
-		if 'A' <= c && c <= 'Z' {
-			c += 'a' - 'A'
-		}
-		if c != w[i] {
-			return false
-		}
-	}
-	return true
 }

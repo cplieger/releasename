@@ -230,23 +230,34 @@ func (re *Regexp) SubexpIndex(name string) int {
 	return slices.Index(re.names, name)
 }
 
+// next is where the first match at or after from can start, or -1: the prefilter
+// matches wherever the pattern does, so none starts before the prefilter's first.
+func (re *Regexp) next(s string, from int) int {
+	if !re.words.in(s[from:]) {
+		return -1
+	}
+	at := re.pre.FindStringIndex(s[from:])
+	if at == nil {
+		return -1
+	}
+	return from + at[0]
+}
+
 // MatchString is .NET's IsMatch.
 func (re *Regexp) MatchString(s string) bool {
-	if !re.words.in(s) || !re.pre.MatchString(s) {
+	from := re.next(s, 0)
+	if from < 0 {
 		return false
 	}
 	in := re.get(s)
 	defer re.put(in)
-	return in.machine(0).run(in, 0, modeAny, nil)
+	return in.machine(0).run(in, from, modeAny, nil)
 }
 
 // Find is .NET's Match(s, from): the leftmost match starting at or after
 // byte from, the text before from still in view, as byte offsets in the
 // SubexpNames order (-1 for a group that took no part); nil when none.
 func (re *Regexp) Find(s string, from int) []int {
-	if !re.words.in(s) || !re.pre.MatchString(s) {
-		return nil
-	}
 	in := re.get(s)
 	defer re.put(in)
 	return in.find(from)
@@ -256,9 +267,6 @@ func (re *Regexp) Find(s string, from int) []int {
 // it stays in view, and each next search starts where the last match ended,
 // one rune further after an empty one (.NET steps one UTF-16 unit).
 func (re *Regexp) FindAll(s string, from int) [][]int {
-	if !re.words.in(s) || !re.pre.MatchString(s) {
-		return nil
-	}
 	in := re.get(s)
 	defer re.put(in)
 	return in.findAll(from)

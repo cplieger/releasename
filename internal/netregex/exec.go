@@ -59,6 +59,9 @@ func (in *input) machine(i int) *machine {
 }
 
 func (in *input) find(from int) []int {
+	if from = in.re.next(in.s, from); from < 0 {
+		return nil
+	}
 	m := in.machine(0)
 	if !m.run(in, from, modeFind, nil) {
 		return nil
