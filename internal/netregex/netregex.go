@@ -31,6 +31,7 @@ type Options struct {
 type Regexp struct {
 	pool  sync.Pool // *input
 	main  *prog
+	words *finder
 	pre   *regexp.Regexp
 	names []string
 	preds []predicate
@@ -105,7 +106,10 @@ func Compile(pattern string, o Options) (*Regexp, error) {
 	if re.main, err = compileProg(tree, len(c.names)); err != nil {
 		return nil, err
 	}
-	if re.pre, err = regexp.Compile(prefilter(tree).String()); err != nil {
+	pre := prefilter(tree)
+	set, _ := words(pre)
+	re.words = newFinder(set)
+	if re.pre, err = regexp.Compile(pre.String()); err != nil {
 		return nil, err
 	}
 	for k := range re.preds {
@@ -228,7 +232,7 @@ func (re *Regexp) SubexpIndex(name string) int {
 
 // MatchString is .NET's IsMatch.
 func (re *Regexp) MatchString(s string) bool {
-	if !re.pre.MatchString(s) {
+	if !re.words.in(s) || !re.pre.MatchString(s) {
 		return false
 	}
 	in := re.get(s)
@@ -240,7 +244,7 @@ func (re *Regexp) MatchString(s string) bool {
 // byte from, the text before from still in view, as byte offsets in the
 // SubexpNames order (-1 for a group that took no part); nil when none.
 func (re *Regexp) Find(s string, from int) []int {
-	if !re.pre.MatchString(s) {
+	if !re.words.in(s) || !re.pre.MatchString(s) {
 		return nil
 	}
 	in := re.get(s)
@@ -252,7 +256,7 @@ func (re *Regexp) Find(s string, from int) []int {
 // it stays in view, and each next search starts where the last match ended,
 // one rune further after an empty one (.NET steps one UTF-16 unit).
 func (re *Regexp) FindAll(s string, from int) [][]int {
-	if !re.pre.MatchString(s) {
+	if !re.words.in(s) || !re.pre.MatchString(s) {
 		return nil
 	}
 	in := re.get(s)
