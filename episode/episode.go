@@ -88,7 +88,9 @@ var (
 	// markerRe reads S##E## inside one token, so a marker glued to its title
 	// ("TheOfficeS01E05") still reads: the digits after both letters delimit it,
 	// and an audio tag ("DTS5.1") or a word ("Edition") lacks one of them.
-	markerRe   = regexp.MustCompile(`(?i)s(\d+)e(\d{1,5})`)
+	markerRe = regexp.MustCompile(`(?i)s(\d+)e(\d{1,5})`)
+	// halfRe is a half whose point an uploader wrote as "_" among spaces ("- 06_5 [").
+	halfRe     = regexp.MustCompile(`(\d)_5( |$)`)
 	completeRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:batch|complete)(?:[^a-z0-9]|$)`)
 )
 
@@ -117,7 +119,11 @@ const maxLettered = 5
 // both its numbers have as many digits ("E1000-E1010"); of any other the first number counts alone. A half ("12.5") is
 // no number. It reads at most 512 bytes of a name.
 func Read(name string) Reading {
-	name = strings.ReplaceAll(name[:min(len(name), maxName)], "_", " ")
+	name = name[:min(len(name), maxName)]
+	if strings.Contains(name, " - ") {
+		name = halfRe.ReplaceAllString(name, "$1.5$2")
+	}
+	name = strings.ReplaceAll(name, "_", " ")
 	r := read(name)
 	out := Reading{Start: -1, Extra: r.extra(), Episodes: r.spans()}
 	out.Season, out.HasSeason = r.season()
