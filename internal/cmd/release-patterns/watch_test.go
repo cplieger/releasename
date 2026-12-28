@@ -654,11 +654,6 @@ func TestCodeSpanQuotesUpstreamText(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a line break inside a line shows", func(t *testing.T) {
-		if got := diffBlock([]string{"+ @\"a\n b\""}, 10); got != "```diff\n+ @\"a⏎ b\"\n```" {
-			t.Errorf("got %q", got)
-		}
-	})
 	t.Run("a block fence outruns the text", func(t *testing.T) {
 		if got := diffBlock([]string{"+ ````"}, 10); !strings.HasPrefix(got, "`````diff\n") {
 			t.Errorf("got %q", got)

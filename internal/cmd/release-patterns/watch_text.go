@@ -37,8 +37,7 @@ func quotable(s string) string { return strings.ReplaceAll(s, "<!--", "<! --") }
 
 func runesafeName(s string) string { return textsafe.SanitizeSingleLineBounded(s, maxSpanRunes) }
 
-// diffBlock fences at most limit diff lines, saying how many it left out. A
-// line break inside a line, which a multi-line literal keeps, shows as ⏎.
+// diffBlock fences at most limit diff lines, saying how many it left out.
 func diffBlock(lines []string, limit int) string {
 	more := 0
 	if len(lines) > limit {
@@ -47,7 +46,7 @@ func diffBlock(lines []string, limit int) string {
 	clean := make([]string, len(lines))
 	run := 0
 	for i, l := range lines {
-		clean[i] = quotable(textsafe.SanitizeSingleLine(strings.ReplaceAll(l, "\n", "⏎")))
+		clean[i] = quotable(textsafe.SanitizeSingleLine(l))
 		run = max(run, longestRun(clean[i], '`'))
 	}
 	fence := strings.Repeat("`", max(3, run+1))

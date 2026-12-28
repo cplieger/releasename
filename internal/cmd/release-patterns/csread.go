@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // This file reads the few forms of C# that the manifest imports, by search
@@ -65,7 +66,10 @@ var (
 	listEntry   = regexp.MustCompile(`\{\s*(` + csString + `)[^}]*\}|(` + csString + `)`)
 )
 
-var errRenamed = errors.New("renamed or removed")
+var (
+	errRenamed = errors.New("renamed or removed")
+	errNotUTF8 = errors.New("the file is not UTF-8")
+)
 
 // uncommented is src with spaces over its comments, so each other byte keeps its
 // place and its line. A file with a raw string (three quotes) keeps them, since
@@ -121,6 +125,9 @@ func literal(s string) (string, error) {
 
 // extractSymbol reads s's declaration from a C# file.
 func extractSymbol(src []byte, s *symbolDecl) (csSymbol, error) {
+	if !utf8.Valid(src) {
+		return csSymbol{}, errNotUTF8
+	}
 	sym, _, err := readDecl(uncommented(src), s)
 	return sym, err
 }
@@ -149,7 +156,7 @@ func readDecl(code string, s *symbolDecl) (sym csSymbol, span []int, err error) 
 	if len(m) < 2 || m[0] > span[0] || m[1] < span[1] {
 		return csSymbol{}, nil, fmt.Errorf("line %d: a %s in a form that is not read", lineOf(code, span[0]), s.Kind)
 	}
-	if at := regexp.MustCompile(`\b` + name + `\s*\.\s*(?:Add|TryAdd|Remove|Clear|UnionWith|ExceptWith|IntersectWith)\b`).FindStringIndex(text); at != nil {
+	if at := regexp.MustCompile(`\b` + name + `\s*(?:\.\s*(?:Add|AddRange|TryAdd|Remove|Clear|UnionWith|ExceptWith|IntersectWith)\b|\[[^\]]*\]\s*=[^=])`).FindStringIndex(text); at != nil {
 		return csSymbol{}, nil, fmt.Errorf("line %d: changed after its declaration", lineOf(code, at[0]))
 	}
 	part := func(i int) string {
@@ -248,6 +255,9 @@ type fixtureReader struct {
 // extractFixture reads every test method with cases of its own or of an array
 // in the file. A case is one line, and its method follows its last mark.
 func extractFixture(src []byte) ([]fixtureMethod, error) {
+	if !utf8.Valid(src) {
+		return nil, errNotUTF8
+	}
 	code := uncommented(src)
 	for _, form := range []string{`$"`, `$@"`, `@$"`, rawString} {
 		if strings.Contains(code, form) {
@@ -380,8 +390,11 @@ func argumentJSON(a string) (json.RawMessage, error) {
 // its dot.
 func bodyNames(lines []string) ([]string, error) {
 	indent := lines[0][:len(lines[0])-len(strings.TrimLeft(lines[0], " \t"))]
-	end := slices.Index(lines, indent+"}")
-	if end < 2 || lines[1] != indent+"{" {
+	is := func(brace string) func(string) bool {
+		return func(line string) bool { return strings.TrimRight(line, " \t") == indent+brace }
+	}
+	end := slices.IndexFunc(lines, is("}"))
+	if end < 2 || !is("{")(lines[1]) {
 		return nil, errors.New("the block of a test method is not read")
 	}
 	body := bare(strings.Join(lines[2:end], "\n"))

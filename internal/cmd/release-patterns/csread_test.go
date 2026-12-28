@@ -61,6 +61,9 @@ func TestExtractSymbolRefuses(t *testing.T) {
 		{"a set from another", kindList, `static HashSet<string> X = new HashSet<string>(Y) { "a" };`, form},
 		{"a set with a name in it", kindList, `static HashSet<string> X = new HashSet<string> { "a", B };`, form},
 		{"a set that grows later", kindList, "static HashSet<string> X = new HashSet<string> { \"a\" };\nstatic P() { X.Add(\"b\"); }", "line 4: changed after its declaration"},
+		{"a set that takes a list later", kindList, "static HashSet<string> X = new HashSet<string> { \"a\" };\nstatic P() { X.AddRange(Y); }", "line 4: changed after its declaration"},
+		{"a dictionary that changes later", kindList, "static Dictionary<string, Q> X = new Dictionary<string, Q> { { \"a\", Q.A } };\nstatic P() { X[\"b\"] = Q.B; }", "line 4: changed after its declaration"},
+		{"a file that is not UTF-8", kindRegex, "static Regex X = new Regex(\"\xe9\");", "not UTF-8"},
 		{"a set in capitals", kindList, `static HashSet<string> X = new HashSet<string> { ".A" };`, "not lower case"},
 		{"an enum by an expression", kindEnum, `enum X { A = 1 << 2 }`, form},
 		{"an enum with marks", kindEnum, `enum X { [Obsolete] A }`, form},
@@ -105,13 +108,13 @@ func TestExtractFixture(t *testing.T) {
     {
         // Other.Name
         Parser.ParseReleaseGroup(title).Should().Be(expected, "Not.A.Name");
-    }
+    } // end
 
     [Test]
     public void no_cases()
     {
         Parser.ParseReleaseGroup("x").Should().BeNull();
-    }
+    } 
 
     [Test]
     [TestCaseSource(nameof(Cases))]
@@ -176,6 +179,7 @@ func TestExtractFixtureRefuses(t *testing.T) {
 		{"values beside the parameter", strings.Replace("    [Test]\n"+method, "(string a)", "([Values(\"a\", \"b\")] string a)", 1), "a mark that is not read"},
 		{"an array that changes", "    [TestCaseSource(\"Cases\")]\n" + strings.Replace(strings.Replace(method, "(string a)", "(string a, Quality b)", 1), "P(a)", "Cases[0] = a", 1), "the test case source Cases is not read"},
 		{"an argument that is written", "    [TestCase(\"a\")]\n" + strings.Replace(method, "P(a)", "P(a = \"b\")", 1), "an assignment inside an argument list"},
+		{"a file that is not UTF-8", "    [TestCase(\"Transistri\xeb\")]\n" + method, "not UTF-8"},
 		{"a file that ends early", "    [TestCase(\"a\")]\n", "the file ends after a test case"},
 		{"no method after it", "    [TestCase(\"a\")]\n    public string P { get; set; }\n" + method, "no test method"},
 		{"an array of another file", "    [TestCaseSource(\"Other\")]\n" + method, "the test case source Other is not read"},
