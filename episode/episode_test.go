@@ -147,6 +147,7 @@ func TestRead(t *testing.T) {
 		// A half behind a mark, two episodes apart, tags with a point, a year, a part.
 		{"[Erai-raws] Bucchigiri - 06_5 [1080p][Multiple Subtitle].mkv", ""},
 		{"[Grp]_Show_-_06_5_[1080p]", "abs 6, bare"},
+		{"Show - 24-Hour Race [1080p]", "abs 24, bare"},
 		{"Air.Gear.S01E21.5.en", "season 1"},
 		{"Show S01 E21.5 [1080p]", "season 1"},
 		{"Show.S01E05.5.1.AAC", "S1E5"},
@@ -300,6 +301,7 @@ func TestRead_marks(t *testing.T) {
 		"[Grp] Show - {04} ({S01E04}) (Dual Audio)",
 		"Show (2019) - {S01E04} - {004} - The Title",
 		"Show - {S04E17} - 100 Against 1",
+		"Show - {S02E27} - 24-Hour Race [1080p]",
 		"[Grp] Show - 17.5 ({S00E01}) [1080p]",
 		"Show.{S02}.1080p",
 		"Show {S2} - {05} [1080p]",

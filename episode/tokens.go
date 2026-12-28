@@ -599,6 +599,9 @@ func standsAlone(toks []token, k int) bool {
 	for k+1 < len(toks) && toks[k].after == " " && (version(toks[k+1].text) || toks[k+1].text == "END") {
 		k++
 	}
+	if k+1 < len(toks) && toks[k].after == "-" && isLetter(toks[k+1].text[0]) {
+		return false // "- 24-Hour Race"
+	}
 	after := strings.TrimSpace(toks[k].after)
 	return k+1 == len(toks) || endsInSuffix(toks, k) || after != "" && strings.ContainsAny(after[:1], "[(-~+&")
 }
