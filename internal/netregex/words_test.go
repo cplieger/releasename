@@ -6,14 +6,13 @@ import (
 	"testing"
 )
 
-// TestWords: each set is what every match of the pattern has to hold.
 func TestWords(t *testing.T) {
 	for pattern, want := range map[string][]string{
 		`\b(AMZN|Amazon(HD)?)\b`: {"amazon", "amazonhd", "amzn"},
 		`26[45]`:                 {"264", "265"},
 		`(Blu[-_. ]?ray)+ \d`:    {"blu ray", "blu-ray", "blu.ray", "blu_ray", "bluray"},
 		`a.*bcd|efg`:             {"bcd", "efg"},
-		`ab{2,}c`:                {"a"},
+		`ab{2,}cde`:              {"cde"},
 		`(ab){0,3}c`:             {"c"},
 		`x|\d+`:                  nil,
 		`(web)?`:                 nil,
@@ -35,8 +34,6 @@ func TestWords(t *testing.T) {
 	}
 }
 
-// TestFinder: a word counts in any case and anywhere, and a letter that folds to an
-// ASCII one leaves the answer to the pattern.
 func TestFinder(t *testing.T) {
 	f := newFinder([]string{"mask", "web"})
 	for s, want := range map[string]bool{"Show.WeB.1080p": true, "MASK": true, "a we b": false, "we": false, "": false, "ma\u017fk": true, "mas\u212a": true, "é": false} {
