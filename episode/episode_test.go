@@ -1,0 +1,196 @@
+package episode_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/cplieger/releasename/episode"
+)
+
+// text writes what r states: "S1E1-12" for each of Episodes, then "abs 26",
+// "bare", "lead 6", "season 2", "pack", "creditless" and "complete".
+func text(r episode.Reading) string {
+	var out []string
+	numbers := func(first, last int) string {
+		if first == last {
+			return fmt.Sprint(first)
+		}
+		return fmt.Sprintf("%d-%d", first, last)
+	}
+	for _, s := range r.Episodes {
+		out = append(out, fmt.Sprintf("S%dE%s", s.Season, numbers(s.First, s.Last)))
+	}
+	if r.HasAbsolute {
+		out = append(out, "abs "+numbers(r.Absolute.First, r.Absolute.Last))
+	}
+	for _, f := range []struct {
+		word string
+		set  bool
+	}{
+		{"bare", r.Bare},
+		{fmt.Sprint("lead ", r.Leading), r.HasLeading},
+		{fmt.Sprint("season ", r.Season), r.HasSeason && len(r.Episodes) == 0},
+		{"pack", r.Pack},
+		{"creditless", r.Creditless},
+		{"complete", r.Complete},
+	} {
+		if f.set {
+			out = append(out, f.word)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestRead(t *testing.T) {
+	for _, c := range []struct{ name, want string }{
+		// Marks with their season.
+		{"Show.S01E05.1080p.WEB-DL.DDP5.1.H.264-GRP", "S1E5"},
+		{"show.s01e05.720p", "S1E5"},
+		{"TheOfficeS01E05", "S1E5"},
+		{"Show S01 E05", "S1E5"},
+		{"Show.S02.E01.REPACK.1080p", "S2E1"},
+		{"Show S01 - E05", "S1E5"},
+		{"Show - 1x05 - Title", "S1E5"},
+		{"[Grp] Show - 01x08 [1080p]", "S1E8"},
+		{"Show.S00E00.Special", "S0E0"},
+		{"Show S01E15v2 [1080p]", "S1E15"},
+		{"Show.S2024E101.720p", "S2024E101"},
+		{"Show.S01E01-E12.1080p", "S1E1-12"},
+		{"Show.S01E01-12.1080p", "S1E1-12"},
+		{"Show.S01E01E02.1080p", "S1E1-2"},
+		{"Show S01E01 ~ E12", "S1E1-12"},
+		{"Show S01E1000-E1010", "S1E1000-1010"},
+		{"Show.S01E01-1923.1080p", "S1E1"},
+		{"Show S01E05-E03", "S1E5"},
+		{"One Piece S16E01 S10E05 (579) - Arriving!", "S16E1, S10E5"},
+		{"Show S02E03 S01E01-E12", "S2E3, S1E1-12"},
+		{"Show S12E03-E04, S12E09", "S12E3-4, S12E9"},
+		{"Show S01E05 - 2 [1080p]", "S1E5"},
+		{"Show S01E05 x264-E02", "S1E5"},
+
+		// An episode behind a season.
+		{"[Grp] Show S2 - 05 [1080p]", "S2E5"},
+		{"[Grp] Show S2 - 05v2 (1080p)", "S2E5"},
+		{"[Grp] Show 2nd Season - 05 [1080p]", "abs 5"},
+		{"Show Season 2 - 05", "S2E5"},
+		{"Show.Season.1.Episode.2.1080p", "S1E2"},
+		{"Show (Season 1, episodes 1-5) (2022)", "S1E1-5"},
+		{"[Grp] Show S2 [01-12] [1080p]", "S2E1-12"},
+		{"[Grp] Show S2 [01 ~ 12] [1080p]", "S2E1-12"},
+		{"Show S2 01-12", "S2E1-12"},
+		{"[BD Menu 01] Show - Season 02 [2022-2023]", "season 2, pack"},
+
+		// A season alone.
+		{"Show.S02.1080p.BluRay.x264-GRP", "season 2, pack"},
+		{"Show Season 2 Complete 1080p", "season 2, pack, complete"},
+		{"Show.S100.1080p.WEB-DL-GRP", "season 100, pack"},
+		{"S01.1080p.WEB-DL-GRP", "season 1, pack"},
+		{"Show.S01.1440p.WEB-DL-GRP", "season 1, pack"},
+		{"Show.S01.10bit.1080p.WEB-DL-GRP", "season 1, pack"},
+		{"Show S02 2013 WEB-DL 4k H265", "season 2, pack"},
+		{"Show Five 0 S01 720p WEB DL DD5 1 H 264 NT", "season 1, pack"},
+		{"[Grp] Show 99 - S01 (BD 1080p)", "season 1, pack"},
+
+		// A number with no season.
+		{"[Grp] Show - 26 [1080p]", "abs 26"},
+		{"[Grp] Show - 26v2 [1080p]", "abs 26"},
+		{"[Grp] Show - 1008 [1080p]", "abs 1008"},
+		{"[Grp] Show - 5 [1080p]", "abs 5"},
+		{"[Grp]_Show_-_43_[1080p][E62A3EF1]", "abs 43"},
+		{"[Grp] Show - 00 [1080p]", "abs 0"},
+		{"[Grp] Show - 01-12 [1080p]", "abs 1-12"},
+		{"[Grp] Show - 109 - 110 [1080p]", "abs 109-110"},
+		{"[CBM]_Monster_-_11_-_511_Kinderheim_[6C70C4E4]", "abs 11"},
+		{"[Grp] Show - 082 - Yusei Fudo - 100% Chance of Defeat", "abs 82"},
+		{"[Grp] Show - 100 Years Quest - 01 (1080p)", "abs 1"},
+		{"[Grp] Show - 05 The Title", "abs 5"},
+		{"Show.E05.1080p", "abs 5"},
+		{"Show EP05 1080p", "abs 5"},
+		{"Show - Episode 22 - Tip Off", "abs 22"},
+		{"Show.E03-E04.1080p", "abs 3-4"},
+		{"[CBT] Gintama 127 [DVDrip 760x576 x264 FLAC]", "abs 127, bare"},
+		{"Mob Psycho 100 05", "abs 5, bare"},
+		{"Mob Psycho 100 - 05 [1080p]", "abs 5"},
+		{"Show 05.en.forced", "abs 5, bare"},
+
+		// No number: a half, a year, a tag, an opening.
+		{"Show - 12.5 [1080p]", ""},
+		{"[Grp] Show S2 - 06.5 [1080p]", "season 2, pack"},
+		{"Show - Episode 22.5 - Tip Off", ""},
+		{"Kizumonogatari 2016 1080p [G]", ""},
+		{"Show 2014-06-02 720p", ""},
+		{"Show 02 10 bits", "abs 2, bare"},
+		{"Movie 10 bit", ""},
+		{"Movie x 264", ""},
+		{"Movie (1920x1080 4x3 16x9)", ""},
+		{"Movie [E0123456]", ""},
+		{"Movie Vol.1-6", ""},
+		{"Movie DTS5.1", ""},
+		{"Movie - 99999 [1080p]", ""},
+		{"[Grp] Show NCED 01 (1080p)", "creditless"},
+		{"[Grp] Show - NC OP (1080p)", "creditless"},
+		{"[Grp] Show Creditless ED - 03 [1080p]", "creditless"},
+		{"[Grp] Show Clean Opening [1080p]", "creditless"},
+		{"[Grp] ED - 2 [BD]", ""},
+		{"Opening 07", ""},
+		{"[Grp] Show [ED142E86]", ""},
+		{"", ""},
+
+		// A number at the start, and a word for a whole release.
+		{"6 - A Golden Crown", "lead 6"},
+		{"00 - Prologue", "lead 0"},
+		{"12.5 - Interlude", ""},
+		{"2011 - Title", ""},
+		{"06 S01E05", "S1E5"},
+		{"[Grp] Show - 01-12 [Batch]", "abs 1-12, complete"},
+		{"[Grp] Show [Batch]", "complete"},
+		{"Show - 1x04 - And Complete the Free Program", "S1E4"},
+	} {
+		if got := text(episode.Read(c.name)); got != c.want {
+			t.Errorf("Read(%q) states %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestReadStart: the title ends where the first season or episode begins.
+func TestReadStart(t *testing.T) {
+	for _, c := range []struct{ title, rest string }{
+		{"Show.", "S01E05.1080p"},
+		{"Show ", "S03 Bonus S01E02"},
+		{"Show - ", "1x05"},
+		{"Show ", "Season 2 - 05"},
+		{"[Grp] Show - ", "26 [1080p]"},
+		{"[Grp] Show ", "127 [1080p]"},
+		{"Show.", "E05"},
+	} {
+		if got := episode.Read(c.title + c.rest).Start; got != len(c.title) {
+			t.Errorf("Read(%q).Start = %d, want %d", c.title+c.rest, got, len(c.title))
+		}
+	}
+	if got := episode.Read("Movie 1080p").Start; got != -1 {
+		t.Errorf("a name that states nothing starts at %d, want -1", got)
+	}
+}
+
+// FuzzRead_bounds: no name stops the reading, and what it states is in order and in
+// the name.
+func FuzzRead_bounds(f *testing.F) {
+	for _, s := range []string{"Show.S01E05-E12", "[G] Show - 05v2 [BD]", "1x02 - 3 ~ 4", "S99999999999999999999E01", "12.", "- 5.", "\xff_- 1", "S1 [01 - 02"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, name string) {
+		r := episode.Read(name)
+		for _, s := range r.Episodes {
+			if s.Season < 0 || s.First < 0 || s.Last < s.First {
+				t.Errorf("Read(%q) holds %+v", name, s)
+			}
+		}
+		if r.Absolute.Last < r.Absolute.First || r.HasAbsolute && len(r.Episodes) > 0 || r.Pack && !r.HasSeason {
+			t.Errorf("Read(%q) = %+v", name, r)
+		}
+		if states := len(r.Episodes) > 0 || r.HasAbsolute || r.HasSeason; r.Start >= len(name) && name != "" || states && r.Start < 0 {
+			t.Errorf("Read(%q).Start = %d", name, r.Start)
+		}
+	})
+}
