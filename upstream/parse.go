@@ -114,7 +114,7 @@ type kindTables struct {
 // other kind's.
 type format struct {
 	label string
-	specs []spec
+	kinds [][]spec // the specs of each kind, the sources first: they run no pattern
 }
 
 // family is one codec family format: its title pattern alone.
@@ -245,7 +245,15 @@ func compileFormat(f *table.Format) format {
 				panic("upstream: " + f.ID + " " + table.KindSuffix[f.Kind] + ": " + err.Error())
 			}
 		}
-		cf.specs = append(cf.specs, c)
+		k := slices.IndexFunc(cf.kinds, func(specs []spec) bool { return specs[0].kind == c.kind })
+		switch {
+		case k >= 0:
+			cf.kinds[k] = append(cf.kinds[k], c)
+		case c.kind == table.SpecSource:
+			cf.kinds = slices.Insert(cf.kinds, 0, []spec{c})
+		default:
+			cf.kinds = append(cf.kinds, []spec{c})
+		}
 	}
 	return cf
 }
@@ -430,21 +438,16 @@ func (t *kindTables) service(s, group string, src releasename.Source) string {
 }
 
 func (f *format) holds(s, group string, src releasename.Source) bool {
-	type tally struct{ any, requiredFailed bool }
-	kinds := map[string]*tally{}
-	for i := range f.specs {
-		sp := &f.specs[i]
-		k := kinds[sp.kind]
-		if k == nil {
-			k = &tally{}
-			kinds[sp.kind] = k
+	for _, specs := range f.kinds {
+		some := false
+		for i := range specs {
+			ok := specs[i].satisfied(s, group, src) != specs[i].negate
+			if !ok && specs[i].required {
+				return false
+			}
+			some = some || ok
 		}
-		ok := sp.satisfied(s, group, src) != sp.negate
-		k.any = k.any || ok
-		k.requiredFailed = k.requiredFailed || sp.required && !ok
-	}
-	for _, k := range kinds {
-		if !k.any || k.requiredFailed {
+		if !some {
 			return false
 		}
 	}
