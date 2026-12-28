@@ -353,14 +353,14 @@ func (r *reading) readMarkers(t token) {
 // addRuns adds u for each group of numbers that follow each other: "E01E02E03" is
 // one range, "E01E03" names two episodes.
 func (r *reading) addRuns(nums []string, u run) {
-	start := 0
-	for i := 1; i <= len(nums); i++ {
-		if i < len(nums) && follows(nums[i-1], nums[i]) {
-			continue
+	for len(nums) > 0 {
+		n := 1
+		for n < len(nums) && follows(nums[n-1], nums[n]) {
+			n++
 		}
-		u.nums = nums[start:i:i]
+		u.nums = nums[:n:n]
 		r.runs = append(r.runs, u)
-		start = i
+		nums = nums[n:]
 	}
 }
 
