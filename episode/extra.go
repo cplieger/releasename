@@ -30,7 +30,7 @@ func (r *reading) extra() Extra {
 func (r *reading) inTitle(k int) bool {
 	for i := range r.runs {
 		u := &r.runs[i]
-		if u.form == bySpace || u.extra || u.at >= r.toks[k].at {
+		if u.form == bySpace || u.extra || u.mark.From >= r.toks[k].at {
 			continue
 		}
 		if before := r.toks[k-1].text; !isDigit(before[len(before)-1]) {
@@ -49,7 +49,7 @@ func (r *reading) joined(k int) bool {
 }
 
 func (r *reading) behindSeason(k int) bool {
-	return len(r.stated) > 0 && r.stated[0].end <= r.toks[k].at
+	return len(r.stated) > 0 && r.stated[0].mark.To <= r.toks[k].at
 }
 
 // standsLast reports whether a number, a bracket or nothing follows token k.

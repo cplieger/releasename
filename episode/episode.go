@@ -12,16 +12,21 @@ package episode
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// Reading is what a name states. The zero Reading but for Start is a name that
-// states nothing.
+// Reading is what a name states. The zero Reading is a name that states nothing.
 type Reading struct {
 	// Episodes is each mark that names a season and its episodes, in the order of
 	// the name.
 	Episodes []Span
+	// Marks is where the name states its seasons and episodes, in order and apart
+	// from each other: "S01E05", "Season 2", the "05" of " - 05". The title stands
+	// before the first one. Where Bare is set, the last one can be the title's own
+	// last word. A Leading number has none.
+	Marks []Mark
 	// Absolute is the episode or range the name states apart from a season, when
 	// HasAbsolute. A name with one of Episodes has none. Where HasSeason is set too
 	// ("Season 11 01"), the number may count in that season: do not take it for one of
@@ -32,11 +37,7 @@ type Reading struct {
 	Leading int
 	// Season is the first season the name states, when HasSeason. A name can hold an
 	// episode of another one ("Show S03 Bonus S01E02"): see Episodes.
-	Season int
-	// Start is the byte where the first season or episode begins, so the title
-	// stands before it, or -1 when the name states none. Where Bare is set, the
-	// number there can be the title's last word.
-	Start       int
+	Season      int
 	HasAbsolute bool
 	// Bare is an Absolute that can also belong to the title: a spaced one ("Gintama
 	// 127", but "Mob Psycho 100") or one with more words behind it ("- 05 The Title",
@@ -59,6 +60,10 @@ type Span struct{ Season, First, Last int }
 
 // Range is the episodes First to Last, both included, and has no limit either.
 type Range struct{ First, Last int }
+
+// Mark is the bytes From up to but not including To of the name, without a version
+// behind the number: of "- 05v2" it is the "05".
+type Mark struct{ From, To int }
 
 // Extra is a kind of video beside the episodes.
 type Extra uint8
@@ -125,33 +130,31 @@ func Read(name string) Reading {
 	}
 	name = strings.ReplaceAll(name, "_", " ")
 	r := read(name)
-	out := Reading{Start: -1, Extra: r.extra(), Episodes: r.spans()}
+	out := Reading{Extra: r.extra(), Episodes: r.spans()}
 	out.Season, out.HasSeason = r.season()
-	at := -1
 	if len(out.Episodes) == 0 {
 		if len(r.shapes) == 0 {
-			at = r.readAbsolute(&out)
+			r.readAbsolute(&out)
 		}
 		out.Leading, out.HasLeading = leading(name)
 		out.Pack = out.HasSeason && !out.HasAbsolute && !r.partial && !r.isPart() && out.Extra == 0
 	}
 	out.Complete = !out.isOne() && completeRe.MatchString(name)
-	out.Start = r.start(at)
+	out.Marks = r.marks()
 	return out
 }
 
-// readAbsolute writes the number of a name with no season beside it to out and
-// returns where it stands, or -1.
-func (r *reading) readAbsolute(out *Reading) (at int) {
+// readAbsolute writes the number of a name with no season beside it to out.
+func (r *reading) readAbsolute(out *Reading) {
 	e, u, bare := r.absolute()
 	if u == nil {
-		return -1
+		return
 	}
 	out.Absolute, out.HasAbsolute, out.Bare = e, true, bare
 	if u.extra && out.Extra == 0 {
 		out.Extra = ExtraSpecial
 	}
-	return u.at
+	r.used = append(r.used, u.mark)
 }
 
 // isOne reports the name of one episode, where a word such as "Complete" belongs
@@ -178,6 +181,7 @@ func (r *reading) spans() []Span {
 		season, seasoned := r.seasonOf(u)
 		if e, ok := u.episodes(); ok && seasoned {
 			out = append(out, Span{Season: season, First: e.First, Last: e.Last})
+			r.used = append(r.used, u.mark)
 		}
 	}
 	return out
@@ -187,7 +191,7 @@ func (r *reading) spans() []Span {
 // which is not the whole of it.
 func (r *reading) isPart() bool {
 	for k := range r.toks {
-		before := k+2 < len(r.toks) && len(r.stated) > 0 && r.stated[0].at == r.toks[k+2].at // "Vol.1.S04"
+		before := k+2 < len(r.toks) && len(r.stated) > 0 && r.stated[0].mark.From == r.toks[k+2].at // "Vol.1.S04"
 		if !r.behindSeason(k) && !before {
 			continue
 		}
@@ -318,20 +322,23 @@ func leading(name string) (int, bool) {
 	return n, true
 }
 
-// start is the first of a mark, a season and the absolute number at.
-func (r *reading) start(at int) int {
+// marks are the seasons, the marks and the runs that count, those that touch as one.
+func (r *reading) marks() []Mark {
+	all := r.used
 	for _, s := range r.shapes {
-		at = earlier(at, s.at)
+		all = append(all, s.mark)
 	}
 	for _, s := range r.stated {
-		at = earlier(at, s.at)
+		all = append(all, s.mark)
 	}
-	return at
-}
-
-func earlier(a, b int) int {
-	if a < 0 || b < a {
-		return b
+	slices.SortFunc(all, func(a, b Mark) int { return a.From - b.From })
+	var out []Mark
+	for _, m := range all {
+		if n := len(out); n > 0 && m.From <= out[n-1].To {
+			out[n-1].To = max(out[n-1].To, m.To)
+			continue
+		}
+		out = append(out, m)
 	}
-	return a
+	return out
 }

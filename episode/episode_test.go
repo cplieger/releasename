@@ -278,26 +278,56 @@ func TestRead(t *testing.T) {
 	}
 }
 
-// TestReadStart: the title ends where the first season or episode begins.
-func TestReadStart(t *testing.T) {
-	if r := episode.Read("Show S03 Bonus S01E02"); r.Season != 3 || len(r.Episodes) != 1 || r.Episodes[0].Season != 1 {
-		t.Errorf("a name of two seasons = %+v, want season 3 and an episode of season 1", r)
-	}
-	for _, c := range []struct{ title, rest string }{
-		{"Show.", "S01E05.1080p"},
-		{"Show ", "S03 Bonus S01E02"},
-		{"Show - ", "1x05"},
-		{"Show ", "Season 2 - 05"},
-		{"[Grp] Show - ", "26 [1080p]"},
-		{"[Grp] Show ", "127 [1080p]"},
-		{"Show.", "E05"},
+// TestRead_marks: the braces show where each name states its seasons and episodes.
+func TestRead_marks(t *testing.T) {
+	for _, want := range []string{
+		"Show.{S01E05}.1080p",
+		"Show.{S01E05}v2.1080p",
+		"Show.{S01E01-E12}.1080p",
+		"Show.{S01E01-S01E12}.1080p",
+		"Show.{S02E01E12}.1080p",
+		"Show {S01 E05} 720p",
+		"Show.{Season.2.E5}.720p",
+		"TheOffice{S01E05}",
+		"Show.{S0107}.720p",
+		"Show - {1x05} - Title",
+		"Show {S03} Bonus {S01E02}",
+		"Show.{S02}.1080p",
+		"Show {S2} - {05} [1080p]",
+		"Show {Season 2} - {05}v2 [1080p]",
+		"Show {2nd Season} - {05} [1080p]",
+		"[Grp] Show - {26} [1080p]",
+		"[Grp] Show - {05}v2 [1080p]",
+		"[Grp] Show - {109 - 110} [BD]",
+		"[Grp]_Show_-_{26}_[1080p]",
+		"[Grp] Show {127} [1080p]",
+		"[Grp] Show {S2} [{01-12}] [1080p]",
+		"Show {Episode 5} 720p",
+		"Show.{EP05}.720p",
+		"Show.{E05}.720p",
+		"[Grp] Show {SP01} [1080p]",
+		"Show.{S01E21.5}.720p",
+		"Show.{S01E05}.x264-E02",
+		"6 - A Golden Crown",
+		"Movie 1080p",
 	} {
-		if got := episode.Read(c.title + c.rest).Start; got != len(c.title) {
-			t.Errorf("Read(%q).Start = %d, want %d", c.title+c.rest, got, len(c.title))
+		name := strings.NewReplacer("{", "", "}", "").Replace(want)
+		var got strings.Builder
+		at := 0
+		for _, m := range episode.Read(name).Marks {
+			got.WriteString(name[at:m.From] + "{" + name[m.From:m.To] + "}")
+			at = m.To
+		}
+		got.WriteString(name[at:])
+		if got.String() != want {
+			t.Errorf("the marks of %q: %s, want %s", name, got.String(), want)
 		}
 	}
-	if got := episode.Read("Movie 1080p").Start; got != -1 {
-		t.Errorf("a name that states nothing starts at %d, want -1", got)
+}
+
+func TestRead_twoSeasons(t *testing.T) {
+	if r := episode.Read("Show S03 Bonus S01E02"); r.Season != 3 || len(r.Episodes) != 1 || r.Episodes[0].Season != 1 {
+		t.Errorf("a name of two seasons = %+v, want season 3 and an episode of season 1", r)
 	}
 }
 
@@ -317,8 +347,15 @@ func FuzzRead_bounds(f *testing.F) {
 		if r.Absolute.Last < r.Absolute.First || r.HasAbsolute && len(r.Episodes) > 0 || r.Pack && !r.HasSeason {
 			t.Errorf("Read(%q) = %+v", name, r)
 		}
-		if states := len(r.Episodes) > 0 || r.HasAbsolute || r.HasSeason; r.Start >= len(name) && name != "" || states && r.Start < 0 {
-			t.Errorf("Read(%q).Start = %d", name, r.Start)
+		if states := len(r.Episodes) > 0 || r.HasAbsolute || r.HasSeason; states && len(r.Marks) == 0 {
+			t.Errorf("Read(%q) = %+v, without a mark", name, r)
+		}
+		at := -1
+		for _, m := range r.Marks {
+			if m.From <= at || m.To <= m.From || m.To > len(name) {
+				t.Errorf("Read(%q).Marks = %v", name, r.Marks)
+			}
+			at = m.To
 		}
 	})
 }
