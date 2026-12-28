@@ -149,16 +149,16 @@ func fixtureManifest() map[string]any {
 		},
 		"symbols": []any{
 			map[string]any{
-				"id": "source/episode", "upstream": "sonarr", "path": parserPath, "owner": "Arr.QualityParser", "symbol": "SourceRegex",
+				"id": "source/episode", "upstream": "sonarr", "path": parserPath, "symbol": "SourceRegex",
 				"kind": "regex", "options": []string{"IgnoreCase", "IgnorePatternWhitespace"},
 				"groups": map[string]string{"disc": "Disc", "stream": "Stream"},
 			},
 			map[string]any{
-				"id": "group/release/episode", "upstream": "sonarr", "path": parserPath, "owner": "Arr.QualityParser", "symbol": "CrewRegex",
+				"id": "group/release/episode", "upstream": "sonarr", "path": parserPath, "symbol": "CrewRegex",
 				"kind": "regex", "options": []string{"IgnoreCase"}, "override": "overrideCrew",
 			},
 			map[string]any{
-				"id": "source-enum/episode", "upstream": "sonarr", "path": enumPath, "owner": "Arr", "symbol": "QualitySource",
+				"id": "source-enum/episode", "upstream": "sonarr", "path": enumPath, "symbol": "QualitySource",
 				"kind": "enum", "members": map[string][]string{"Unknown": {"SourceUnknown"}, "Online": {"Stream"}},
 			},
 		},
@@ -546,10 +546,7 @@ func TestImportRefusesDrift(t *testing.T) {
 		}, "source/episode: the pattern is empty"},
 		{"symbol renamed", func(f *fixture) {
 			f.files[fixtureRepo+"/"+parserPath] = strings.Replace(fixtureParser, "SourceRegex", "SourceRegexV2", 1)
-		}, "Arr.QualityParser.SourceRegex: renamed or removed"},
-		{"an owner left out", func(f *fixture) { delete(f.manifest["symbols"].([]any)[2].(map[string]any), "owner") }, "source-enum/episode: no owner"},
-		{"an empty owner", func(f *fixture) { setSymbol(f, 2, "owner", "") }, "source-enum/episode: no owner"},
-		{"the global namespace for an enum in a namespace", func(f *fixture) { setSymbol(f, 2, "owner", "global::") }, enumPath + " global::QualitySource: renamed or removed"},
+		}, "SourceRegex: renamed or removed"},
 		{"source groups changed", func(f *fixture) {
 			f.files[fixtureRepo+"/"+parserPath] = strings.Replace(fixtureParser, `(?<stream>STREAM[-_. ]X|STREAMX)`, `(?<stream>STREAM[-_. ]X|STREAMX)|(?<tape>TAPE)`, 1)
 		}, "named groups changed: upstream [disc stream tape], manifest [disc stream]"},
