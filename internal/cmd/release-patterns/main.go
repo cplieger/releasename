@@ -162,8 +162,30 @@ type manifest struct {
 
 // watchDecl routes unimported TRaSH stems: one matching a class's stems
 // goes to that class's digest notice, any other is a candidate of its own.
+// Ports are the files with code that was rewritten in Go by hand.
 type watchDecl struct {
 	Classes []classDecl `json:"classes"`
+	Ports   []portDecl  `json:"ports"`
+}
+
+// portDecl is one C# file with code that Go names hold, written by hand, such
+// as "upstream/parse.go: group". Commit is where the two were last compared by hand:
+// a line changed since then opens a notice, which stays until Commit is moved.
+type portDecl struct {
+	Upstream string `json:"upstream"`
+	Path     string `json:"path"`
+	Go       string `json:"go"`
+	Commit   string `json:"commit"`
+}
+
+// port is the row of a ported file, or nil.
+func (m *manifest) port(upstream, file string) *portDecl {
+	for i := range m.Watch.Ports {
+		if p := &m.Watch.Ports[i]; p.Upstream == upstream && p.Path == file {
+			return p
+		}
+	}
+	return nil
 }
 
 // classDecl is one out-of-model class. Stems are path.Match patterns; the
@@ -189,18 +211,16 @@ type licenseDecl struct {
 	SHA256 string `json:"sha256"`
 }
 
-// symbolDecl is one imported C# symbol. Owner is the path of the namespace
-// and types that declare it, as cslex.Member spells it (global:: for the
-// global namespace). Groups maps a source pattern's named groups to Source
-// names, Captures lists other groups the parser reads, and Members maps an
-// enum's members to the Sources they stand for.
+// symbolDecl is one imported C# symbol, whose name its file declares once.
+// Groups maps a source pattern's named groups to Source names, Captures lists
+// other groups the parser reads, and Members maps an enum's members to the
+// Sources they stand for.
 type symbolDecl struct {
 	Groups   map[string]string   `json:"groups,omitempty"`
 	Members  map[string][]string `json:"members,omitempty"`
 	ID       string              `json:"id"`
 	Upstream string              `json:"upstream"`
 	Path     string              `json:"path"`
-	Owner    string              `json:"owner"`
 	Symbol   string              `json:"symbol"`
 	Kind     string              `json:"kind"`
 	Override string              `json:"override,omitempty"`
@@ -359,6 +379,17 @@ func (m *manifest) validateWatch() error {
 			return err
 		}
 	}
+	ported := map[logicFile]bool{}
+	for _, p := range m.Watch.Ports {
+		f := logicFile{p.Upstream, p.Path}
+		if _, ok := m.Upstreams[p.Upstream]; !ok || p.Go == "" || !portCommitRE.MatchString(p.Commit) || ported[f] {
+			return fmt.Errorf("watch port %s %s: needs a known upstream, the Go names, a full commit, and one row", p.Upstream, p.Path)
+		}
+		ported[f] = true
+		if err := checkRepoPath(p.Path); err != nil {
+			return fmt.Errorf("watch port: %w", err)
+		}
+	}
 	files := map[string]string{}
 	for _, f := range m.logicFiles() {
 		k := logicKey(f.upstream, f.path)
@@ -402,14 +433,6 @@ func (c *classDecl) validate() error {
 	return nil
 }
 
-// qualified is the symbol with its owner path, in the manifest's notation.
-func (s *symbolDecl) qualified() string {
-	if s.Owner == globalOwner {
-		return globalOwner + s.Symbol
-	}
-	return s.Owner + "." + s.Symbol
-}
-
 func (m *manifest) validateSymbol(s *symbolDecl, seen map[string]bool) error {
 	if seen[s.ID] {
 		return fmt.Errorf("duplicate id %s", s.ID)
@@ -418,14 +441,11 @@ func (m *manifest) validateSymbol(s *symbolDecl, seen map[string]bool) error {
 	if _, ok := m.Upstreams[s.Upstream]; !ok {
 		return fmt.Errorf("%s: unknown upstream %q", s.ID, s.Upstream)
 	}
-	if _, ok := declTypes[s.Kind]; !ok {
+	if _, ok := declForms[s.Kind]; !ok {
 		return fmt.Errorf("%s: unknown kind %q", s.ID, s.Kind)
 	}
 	if err := checkRepoPath(s.Path); err != nil {
 		return fmt.Errorf("%s: %w", s.ID, err)
-	}
-	if s.Owner == "" {
-		return fmt.Errorf("%s: no owner", s.ID)
 	}
 	if s.Override != "" && len(s.Groups)+len(s.Captures) > 0 {
 		return fmt.Errorf("%s: an override's groups are pinned by its hash, not declared", s.ID)

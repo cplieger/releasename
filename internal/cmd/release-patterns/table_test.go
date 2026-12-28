@@ -5,6 +5,10 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"os"
+	"path"
+	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -202,5 +206,39 @@ func TestModuleFilesFollowTheRoot(t *testing.T) {
 		if readText(t, name) != readText(t, rootPath(repoRoot, name)) {
 			t.Errorf("%s is not the root's", name)
 		}
+	}
+}
+
+// TestPortsAreTheNoticesFiles: the watch covers exactly the C# files that the
+// notices name as ported into parse.go or own.go. Radarr's section names only
+// what it has beside Sonarr's.
+func TestPortsAreTheNoticesFiles(t *testing.T) {
+	b, err := os.ReadFile("../../../upstream/THIRD_PARTY_NOTICES.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := loadManifest("patterns.manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := func(section string) map[string]bool {
+		_, text, _ := strings.Cut(string(b), "\n## "+section+"\n")
+		text, _, _ = strings.Cut(text, "\n## ")
+		files := map[string]bool{}
+		for _, line := range regexp.MustCompile("(?m)^- `(?:parse|own)\\.go`:.*$").FindAllString(text, -1) {
+			for _, f := range regexp.MustCompile("[`/](\\w+\\.cs)`").FindAllStringSubmatch(line, -1) {
+				files[f[1]] = true
+			}
+		}
+		return files
+	}
+	sonarr, radarr := named("Sonarr"), named("Radarr")
+	maps.Copy(radarr, sonarr)
+	got := map[string]map[string]bool{"sonarr": {}, "radarr": {}}
+	for _, p := range m.Watch.Ports {
+		got[p.Upstream][path.Base(p.Path)] = true
+	}
+	if want := map[string]map[string]bool{"sonarr": sonarr, "radarr": radarr}; len(sonarr) < 5 || !reflect.DeepEqual(got, want) {
+		t.Errorf("the watch covers %v, the notices name %v", got, want)
 	}
 }

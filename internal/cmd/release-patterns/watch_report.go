@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -13,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/cplieger/releasename/internal/cmd/release-patterns/internal/cslex"
 )
 
 // report is what changed under one key between two commits, rendered.
@@ -26,6 +23,7 @@ type report struct {
 	why      string
 	footer   string
 	sections []string
+	ported   string // the Go names written by hand from the file, or none
 }
 
 func (r *report) empty() bool { return len(r.sections) == 0 }
@@ -42,6 +40,9 @@ func (r *report) body() string {
 	head.WriteString(r.intro + "\n\n")
 	if r.file != "" {
 		head.WriteString("- File: " + r.file + "\n")
+	}
+	if r.ported != "" {
+		head.WriteString("- Ported by hand to: " + r.ported + "\n")
 	}
 	if r.why != "" {
 		head.WriteString("- Why it is watched: " + r.why + "\n")
@@ -499,10 +500,14 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	r := &report{
 		title:  display(arr) + " " + path.Base(k.name) + " logic changed outside the imported patterns",
 		labels: []string{labelCandidate},
-		intro:  display(arr) + " changed parsing logic outside the patterns releasename imports from this file.",
+		intro:  display(arr) + " changed code in this file outside the patterns releasename imports.",
 		file:   codeSpan(k.name),
 		why:    "a parsing change outside the imported patterns can change how releases are read.",
-		footer: "The watch leaves out comments, blank lines and indentation, and counts each other run of spacing outside string and character literals as one space; it reads an interpolated string whole, and a moved line break still shows. " + listedUntil,
+		footer: "The watch leaves out comments and blank lines. A changed indentation still shows. " + listedUntil,
+	}
+	if p := w.m.port(arr, k.name); p != nil {
+		r.ported = codeSpan(p.Go)
+		r.footer = "The watch leaves out comments and blank lines. A changed indentation still shows. This issue closes once the Go code was looked at and the file's commit in `patterns.manifest.json` is moved past this change."
 	}
 	prev, prevErr := w.up.file(ctx, w.repos[arr], from, k.name)
 	cur, curErr := w.up.file(ctx, w.repos[arr], to, k.name)
@@ -513,6 +518,9 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	}
 	switch {
 	case prevErr != nil && curErr != nil:
+		if r.ported != "" {
+			r.sections = []string{"The file is at neither commit: the manifest names a wrong path."}
+		}
 		return r, nil
 	case curErr != nil:
 		r.sections = []string{"The file is gone at " + codeSpan(to[:7]) + ": removed or moved."}
@@ -521,135 +529,31 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 		r.sections = []string{"The file is new since " + codeSpan(from[:7]) + "."}
 		return r, nil
 	}
-	a, err := w.codeLines(prev, k)
-	b, bErr := w.codeLines(cur, k)
-	if bErr != nil {
-		err = bErr
-	}
-	if err != nil {
-		if !bytes.Equal(prev, cur) {
-			r.sections = []string{"The watch could not read the file's code, so it compared its bytes: " + codeSpan(err.Error()) + "."}
-			r.footer = "Every byte counts in this compare, comments and spacing included. " + listedUntil
-		}
-		return r, nil
-	}
-	if d := lineDiff(a, b); len(d) > 0 {
+	if d := lineDiff(w.codeLines(prev, k), w.codeLines(cur, k)); len(d) > 0 {
 		r.sections = []string{"Changed lines, leaving out comments, blank lines and the imported declarations:\n\n" + diffBlock(d, maxDiffLines)}
 	}
 	return r, nil
 }
 
-// codeLines is src's code with comments and the manifest declarations the
-// importer reads from this file blanked (one it refuses stays visible), one
-// line per non-blank line, its whitespace collapsed outside the string and
-// character literal tokens and the directive tokens (from a # to its line
-// end), which keep every byte. A directive token survives masking; a literal
-// keeps its bytes only outside a masked span; a masked line break still
-// splits.
-func (w *watcher) codeLines(src []byte, k watchKey) ([]string, error) {
-	s, err := cslex.Lex(src)
-	if err != nil {
-		return nil, err
-	}
-	code, err := s.Code()
-	if err != nil {
-		return nil, err
-	}
-	keep, directive, breaks := byteMarks(&s, src)
-	text := bytes.Clone(src)
-	for _, sp := range slices.Concat(s.Comments, w.declSpans(code, k)) {
-		for i := sp[0]; i < sp[1]; i++ {
-			if directive[i] {
-				continue
-			}
-			keep[i] = false
-			if !breaks[i] {
-				text[i] = ' '
-			}
-		}
-	}
-	return collapse(text, keep), nil
-}
-
-// byteMarks marks src's bytes: keep for the string and character literals
-// and the directive lines, directive for the directive lines, breaks for the
-// line breaks.
-func byteMarks(s *cslex.Source, src []byte) (keep, directive, breaks []bool) {
-	keep, directive, breaks = make([]bool, len(src)), make([]bool, len(src)), make([]bool, len(src))
-	for _, t := range s.Tokens {
-		switch t.Kind {
-		case cslex.String, cslex.Char, cslex.Interp:
-			mark(keep, t.Start, t.End)
-		case cslex.Directive:
-			mark(keep, t.Start, t.End)
-			mark(directive, t.Start, t.End)
-		}
-	}
-	str := string(src)
-	for i := 0; i < len(str); i++ {
-		if n := cslex.LineBreak(str[i:]); n > 0 {
-			mark(breaks, i, i+n)
-			i += n - 1
-		}
-	}
-	return keep, directive, breaks
-}
-
-func mark(m []bool, from, to int) {
-	for i := from; i < to; i++ {
-		m[i] = true
-	}
-}
-
-// collapse splits text into its non-blank lines, each run of spacing
-// outside the kept bytes written as one space.
-func collapse(text []byte, keep []bool) []string {
-	var (
-		lines []string
-		line  []byte
-		gap   bool
-	)
-	s := string(text)
-	for i := 0; i < len(s); {
-		if n := cslex.LineBreak(s[i:]); n > 0 && !keep[i] {
-			if len(line) > 0 {
-				lines = append(lines, string(line))
-			}
-			line, gap, i = line[:0], false, i+n
-			continue
-		}
-		switch c := s[i]; {
-		case keep[i] || !isSpacing(c):
-			if gap && len(line) > 0 {
-				line = append(line, ' ')
-			}
-			line, gap = append(line, c), false
-		default:
-			gap = true
-		}
-		i++
-	}
-	if len(line) > 0 {
-		lines = append(lines, string(line))
-	}
-	return lines
-}
-
-// isSpacing reports whether c is a space, tab, vertical tab or form feed.
-func isSpacing(c byte) bool { return c == ' ' || c == '\t' || c == '\v' || c == '\f' }
-
-// declSpans are the byte spans of the manifest's declarations from k's
-// file that the importer reads, each from its type through its terminator.
-func (w *watcher) declSpans(code []cslex.Token, k watchKey) [][2]int {
-	var spans [][2]int
+// codeLines are the lines of src without comments, blank lines and
+// the declarations the manifest imports from this file. One that the importer
+// refuses stays visible.
+func (w *watcher) codeLines(src []byte, k watchKey) []string {
+	code := []byte(uncommented(src))
 	for i := range w.m.Symbols {
 		s := &w.m.Symbols[i]
 		if s.Upstream != k.upstream || s.Path != k.name {
 			continue
 		}
-		if _, first, next, err := readDecl(code, s); err == nil {
-			spans = append(spans, [2]int{code[first].Start, code[next-1].End})
+		if _, span, err := readDecl(string(code), s); err == nil {
+			blankSpan(code, span)
 		}
 	}
-	return spans
+	var lines []string
+	for line := range strings.Lines(string(code)) {
+		if line = strings.TrimRight(line, " \t\r\n"); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
 }

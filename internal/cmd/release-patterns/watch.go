@@ -19,8 +19,9 @@ const (
 )
 
 var (
-	watchKeyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	stemRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
+	watchKeyRE   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	portCommitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	stemRE       = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
 )
 
 // notice is one entry of the proposal's notices.json, in the format of
@@ -92,26 +93,24 @@ func (w *watcher) addFormat(f *formatDecl) error {
 	return nil
 }
 
-// logicFile is a C# file the manifest imports symbols from; its code
-// outside them is watched.
+// logicFile is a C# file the manifest imports symbols from or that code of ours
+// was ported from by hand; its code outside the imported symbols is watched.
 type logicFile struct {
 	upstream, path string
 }
 
 func (m *manifest) logicFiles() []logicFile {
-	seen := map[logicFile]bool{}
-	var files []logicFile
+	files := make([]logicFile, 0, len(m.Symbols)+len(m.Watch.Ports))
 	for i := range m.Symbols {
-		f := logicFile{m.Symbols[i].Upstream, m.Symbols[i].Path}
-		if !seen[f] {
-			seen[f] = true
-			files = append(files, f)
-		}
+		files = append(files, logicFile{m.Symbols[i].Upstream, m.Symbols[i].Path})
+	}
+	for _, p := range m.Watch.Ports {
+		files = append(files, logicFile{p.Upstream, p.Path})
 	}
 	slices.SortFunc(files, func(a, b logicFile) int {
 		return strings.Compare(a.upstream+"/"+a.path, b.upstream+"/"+b.path)
 	})
-	return files
+	return slices.Compact(files)
 }
 
 func logicKey(upstream, file string) string { return upstream + "-logic-" + slug(path.Base(file)) }
@@ -199,6 +198,9 @@ func (w *watcher) notices(ctx context.Context) ([]notice, error) {
 	seen := map[string]string{}
 	for _, k := range keys {
 		from, to := w.from[k.upstream], w.to[k.upstream]
+		if p := w.m.port(k.upstream, k.name); k.kind == keyLogic && p != nil {
+			from = p.Commit
+		}
 		r, err := w.report(ctx, k, from, to)
 		if err != nil {
 			return nil, err

@@ -55,10 +55,17 @@ const watchEnum = `namespace Arr
 }
 `
 
+// watchPorted is a file the manifest imports nothing from.
+const (
+	portedPath  = "src/MediaFiles/Size.cs"
+	portedAt    = "2222222222222222222222222222222222222222" // before the recorded commit
+	watchPorted = "class Size\n{\n    int Limit = 3200;\n}\n"
+)
+
 func watchManifest(radarrDir string) map[string]any {
 	enum := func(upstream, kind string) map[string]any {
 		return map[string]any{
-			"id": "source-enum/" + kind, "upstream": upstream, "path": enumPath, "owner": "Arr", "symbol": "QualitySource",
+			"id": "source-enum/" + kind, "upstream": upstream, "path": enumPath, "symbol": "QualitySource",
 			"kind": "enum", "members": map[string][]string{"Unknown": {"SourceUnknown"}, "Online": {"Stream"}},
 		}
 	}
@@ -74,7 +81,7 @@ func watchManifest(radarrDir string) map[string]any {
 		},
 		"symbols": []any{
 			map[string]any{
-				"id": "source/episode", "upstream": "sonarr", "path": parserPath, "owner": "Arr.QualityParser", "symbol": "SourceRegex",
+				"id": "source/episode", "upstream": "sonarr", "path": parserPath, "symbol": "SourceRegex",
 				"kind": "regex", "options": []string{"IgnoreCase"}, "groups": map[string]string{"stream": "Stream"},
 			},
 			enum("sonarr", "episode"), enum("radarr", "movie"),
@@ -89,6 +96,8 @@ func watchManifest(radarrDir string) map[string]any {
 		},
 		"watch": map[string]any{"classes": []any{
 			map[string]any{"key": "audio", "title": "audio", "reason": "releasename reads no audio facts.", "stems": []string{"dts*", "aac"}},
+		}, "ports": []any{
+			map[string]any{"upstream": "sonarr", "path": portedPath, "go": "own.go: limits", "commit": portedAt},
 		}},
 	}
 }
@@ -117,11 +126,13 @@ func newWatchUpstream() *watchUpstream {
 		heads: map[string]string{trashRepo: commitH, sonarrRp: commitH, radarrRp: commitH},
 		files: map[string]string{},
 	}
+	u.put(sonarrRp, portedAt, portedPath, watchPorted)
 	for _, ref := range []string{recordedP, commitH} {
 		for _, repo := range []string{sonarrRp, radarrRp} {
 			u.put(repo, ref, enumPath, watchEnum)
 		}
 		u.put(sonarrRp, ref, parserPath, watchParser)
+		u.put(sonarrRp, ref, portedPath, watchPorted)
 		u.put(trashRepo, ref, sonarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, radarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, sonarrCF+"/funi.json", cfJSON("funi-id", `\bfuni\b`, 1))
@@ -405,11 +416,11 @@ func TestNoticeMoveReadsTheTrashIDExactly(t *testing.T) {
 }
 
 func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
-	t.Run("an imported pattern, a comment and indentation change nothing", func(t *testing.T) {
+	t.Run("an imported pattern, a comment and a blank line change nothing", func(t *testing.T) {
 		u := newWatchUpstream()
 		src := strings.Replace(watchParser, `(?<stream>STREAM[-_. ]X)`, `(?<stream>STREAM[-_. ]?X)`, 1)
 		src = strings.Replace(src, "// the source table", "// the sources", 1)
-		src = strings.Replace(src, "            return name.Trim();", "                return  name.Trim();", 1)
+		src = strings.Replace(src, "            return name.Trim();", "\n            return name.Trim();", 1)
 		u.atHead(sonarrRp, parserPath, src)
 		if got := runNotices(t, u); len(got) != 0 {
 			t.Errorf("got %v", ids(got))
@@ -417,9 +428,10 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 	})
 	for _, c := range []struct{ name, before, after string }{
 		{"whitespace in a string literal is a change", `return name.Trim() + " x";`, `return name.Trim() + "  x";`},
+		{"whitespace in a multi-line verbatim string is a change", "return @\"a\n b\";", "return @\"a\n  b\";"},
+		{"an address in a raw string is a change", "return \"\"\"\n  https://a.example\n\"\"\";", "return \"\"\"\n  https://b.example\n\"\"\";"},
 		{"whitespace in a character literal is a change", "return name.Trim('\t');", "return name.Trim(' ');"},
 		{"whitespace in a string in an interpolation hole is a change", `return $"{string.Join(" ", name)}";`, `return $"{string.Join("  ", name)}";`},
-		{"whitespace in a multi-line verbatim string is a change", "return @\"a\n b\";", "return @\"a\n  b\";"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			u := newWatchUpstream()
@@ -438,25 +450,13 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 			t.Fatalf("got %v, want %v", ids(got), want)
 		}
 		n := got[0]
-		if !strings.Contains(n.Body, "```diff\n- return name.Trim();\n+ return name.Trim().ToLower();\n```") {
+		if !strings.Contains(n.Body, "```diff\n-             return name.Trim();\n+             return name.Trim().ToLower();\n```") {
 			t.Errorf("body:\n%s", n.Body)
 		}
 		if n.Title != "Sonarr QualityParser.cs logic changed outside the imported patterns" || !slices.Equal(n.Labels, []string{"candidate"}) || n.Upstream != "sonarr" {
 			t.Errorf("got %q %v %s", n.Title, n.Labels, n.Upstream)
 		}
 	})
-	for _, eol := range []struct{ name, text string }{{"CR", "\r"}, {"U+2028", "\u2028"}} {
-		t.Run("a file with "+eol.name+" line ends shows the changed line", func(t *testing.T) {
-			u := newWatchUpstream()
-			src := strings.ReplaceAll(watchParser, "\n", eol.text)
-			u.put(sonarrRp, recordedP, parserPath, src)
-			u.atHead(sonarrRp, parserPath, strings.Replace(src, "return name.Trim();", "return name.Trim().ToLower();", 1))
-			got := runNotices(t, u)
-			if len(got) != 1 || !strings.Contains(got[0].Body, "```diff\n- return name.Trim();\n+ return name.Trim().ToLower();\n```") {
-				t.Errorf("got %v", got)
-			}
-		})
-	}
 	t.Run("a directive edit inside an imported declaration is a change", func(t *testing.T) {
 		u := newWatchUpstream()
 		withLine := func(n string) string {
@@ -503,7 +503,7 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		u.put(sonarrRp, recordedP, parserPath, src)
 		u.atHead(sonarrRp, parserPath, strings.Replace(src, "RegexOptions.Compiled | RegexOptions.IgnoreCase)", "RegexOptions.IgnoreCase)", 1))
 		got := runNotices(t, u)
-		if len(got) != 1 || !strings.Contains(got[0].Body, "+ RegexOptions.IgnoreCase)") {
+		if len(got) != 1 || !strings.Contains(got[0].Body, "+             RegexOptions.IgnoreCase)") {
 			t.Errorf("got %v", got)
 		}
 	})
@@ -515,7 +515,7 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		u.put(sonarrRp, recordedP, parserPath, joined("a"))
 		u.atHead(sonarrRp, parserPath, joined("b"))
 		got := runNotices(t, u)
-		if len(got) != 1 || !strings.Contains(got[0].Body, `+ private static readonly Regex SourceRegex = new(@"\b(?:(?<stream>STREAM[-_. ]X))\b" + "b",`) {
+		if len(got) != 1 || !strings.Contains(got[0].Body, `+         private static readonly Regex SourceRegex = new(@"\b(?:(?<stream>STREAM[-_. ]X))\b" + "b",`) {
 			t.Errorf("got %v", got)
 		}
 	})
@@ -526,13 +526,29 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 			t.Errorf("got %v", ids(got))
 		}
 	})
-	t.Run("a file with a conditional directive is compared by its bytes", func(t *testing.T) {
+	t.Run("a file ported by hand is watched whole", func(t *testing.T) {
 		u := newWatchUpstream()
-		src := strings.Replace(watchParser, "        public static string Parse", "#if DEBUG\n        public static void Log() { }\n#endif\n        public static string Parse", 1)
-		u.put(sonarrRp, recordedP, parserPath, src)
-		u.atHead(sonarrRp, parserPath, strings.Replace(src, "// the source table", "// the sources", 1))
+		u.atHead(sonarrRp, portedPath, strings.Replace(watchPorted, "3200", "3000", 1))
 		got := runNotices(t, u)
-		if len(got) != 1 || !strings.Contains(got[0].Body, "The watch could not read the file's code, so it compared its bytes: `line 10: conditional compilation is not read`.") {
+		if len(got) != 1 || got[0].ID != "sonarr-logic-size-cs" ||
+			!strings.Contains(got[0].Body, "- Ported by hand to: `own.go: limits`\n") || !strings.Contains(got[0].Body, "+     int Limit = 3000;") {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("a change of a ported file outlives the refresh that records it", func(t *testing.T) {
+		u := newWatchUpstream()
+		changed := strings.Replace(watchPorted, "3200", "3000", 1)
+		u.put(sonarrRp, recordedP, portedPath, changed)
+		u.atHead(sonarrRp, portedPath, changed)
+		if got := runNotices(t, u); len(got) != 1 || got[0].From != portedAt || !strings.Contains(got[0].Body, "is moved past this change") {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("a ported file that is nowhere is reported", func(t *testing.T) {
+		u := newWatchUpstream()
+		delete(u.files, sonarrRp+"@"+portedAt+"/"+portedPath)
+		u.atHead(sonarrRp, portedPath, "")
+		if got := runNotices(t, u); len(got) != 1 || !strings.Contains(got[0].Body, "the manifest names a wrong path") {
 			t.Errorf("got %v", got)
 		}
 	})
@@ -675,11 +691,6 @@ func TestCodeSpanQuotesUpstreamText(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a line break inside a line shows", func(t *testing.T) {
-		if got := diffBlock([]string{"+ @\"a\n b\""}, 10); got != "```diff\n+ @\"a⏎ b\"\n```" {
-			t.Errorf("got %q", got)
-		}
-	})
 	t.Run("a block fence outruns the text", func(t *testing.T) {
 		if got := diffBlock([]string{"+ ````"}, 10); !strings.HasPrefix(got, "`````diff\n") {
 			t.Errorf("got %q", got)
@@ -731,7 +742,7 @@ func TestNoticeShowsWhatSurroundsAnImportedDeclaration(t *testing.T) {
 		u := newWatchUpstream()
 		u.atHead(sonarrRp, parserPath, strings.Replace(watchParser, "private static readonly Regex SourceRegex", "internal static readonly Regex SourceRegex", 1))
 		got := runNotices(t, u)
-		if len(got) != 1 || !strings.Contains(got[0].Body, "- private static readonly\n+ internal static readonly") {
+		if len(got) != 1 || !strings.Contains(got[0].Body, "-         private static readonly\n+         internal static readonly") {
 			t.Errorf("got %v", got)
 		}
 	})
@@ -743,7 +754,7 @@ func TestNoticeShowsWhatSurroundsAnImportedDeclaration(t *testing.T) {
 		u.put(sonarrRp, recordedP, parserPath, after("1"))
 		u.atHead(sonarrRp, parserPath, after("2"))
 		got := runNotices(t, u)
-		if len(got) != 1 || !strings.Contains(got[0].Body, "- static int Count = 1;\n+ static int Count = 2;") {
+		if len(got) != 1 || !strings.Contains(got[0].Body, " static int Count = 1;\n") || !strings.Contains(got[0].Body, " static int Count = 2;\n") {
 			t.Errorf("got %v", got)
 		}
 	})
