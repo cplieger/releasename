@@ -19,8 +19,9 @@ const (
 )
 
 var (
-	watchKeyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	stemRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
+	watchKeyRE   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	portCommitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	stemRE       = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
 )
 
 // notice is one entry of the proposal's notices.json, in the format of
@@ -197,6 +198,9 @@ func (w *watcher) notices(ctx context.Context) ([]notice, error) {
 	seen := map[string]string{}
 	for _, k := range keys {
 		from, to := w.from[k.upstream], w.to[k.upstream]
+		if p := w.m.port(k.upstream, k.name); k.kind == keyLogic && p != nil {
+			from = p.Commit
+		}
 		r, err := w.report(ctx, k, from, to)
 		if err != nil {
 			return nil, err

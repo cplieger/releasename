@@ -505,8 +505,9 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 		why:    "a parsing change outside the imported patterns can change how releases are read.",
 		footer: "The watch leaves out comments and blank lines. A changed indentation still shows. " + listedUntil,
 	}
-	if i := slices.IndexFunc(w.m.Watch.Ports, func(p portDecl) bool { return p.Upstream == arr && p.Path == k.name }); i >= 0 {
-		r.ported = codeSpan(w.m.Watch.Ports[i].Go)
+	if p := w.m.port(arr, k.name); p != nil {
+		r.ported = codeSpan(p.Go)
+		r.footer = "The watch leaves out comments and blank lines. A changed indentation still shows. This issue closes once the Go code was looked at and the file's commit in `patterns.manifest.json` is moved past this change."
 	}
 	prev, prevErr := w.up.file(ctx, w.repos[arr], from, k.name)
 	cur, curErr := w.up.file(ctx, w.repos[arr], to, k.name)

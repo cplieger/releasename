@@ -58,6 +58,7 @@ const watchEnum = `namespace Arr
 // watchPorted is a file the manifest imports nothing from.
 const (
 	portedPath  = "src/MediaFiles/Size.cs"
+	portedAt    = "2222222222222222222222222222222222222222" // before the recorded commit
 	watchPorted = "class Size\n{\n    int Limit = 3200;\n}\n"
 )
 
@@ -96,8 +97,7 @@ func watchManifest(radarrDir string) map[string]any {
 		"watch": map[string]any{"classes": []any{
 			map[string]any{"key": "audio", "title": "audio", "reason": "releasename reads no audio facts.", "stems": []string{"dts*", "aac"}},
 		}, "ports": []any{
-			map[string]any{"upstream": "sonarr", "path": portedPath, "go": "own.go: limits"},
-			map[string]any{"upstream": "sonarr", "path": parserPath, "go": "parse.go: source"},
+			map[string]any{"upstream": "sonarr", "path": portedPath, "go": "own.go: limits", "commit": portedAt},
 		}},
 	}
 }
@@ -126,6 +126,7 @@ func newWatchUpstream() *watchUpstream {
 		heads: map[string]string{trashRepo: commitH, sonarrRp: commitH, radarrRp: commitH},
 		files: map[string]string{},
 	}
+	u.put(sonarrRp, portedAt, portedPath, watchPorted)
 	for _, ref := range []string{recordedP, commitH} {
 		for _, repo := range []string{sonarrRp, radarrRp} {
 			u.put(repo, ref, enumPath, watchEnum)
@@ -534,9 +535,18 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 			t.Errorf("got %v", got)
 		}
 	})
+	t.Run("a change of a ported file outlives the refresh that records it", func(t *testing.T) {
+		u := newWatchUpstream()
+		changed := strings.Replace(watchPorted, "3200", "3000", 1)
+		u.put(sonarrRp, recordedP, portedPath, changed)
+		u.atHead(sonarrRp, portedPath, changed)
+		if got := runNotices(t, u); len(got) != 1 || got[0].From != portedAt || !strings.Contains(got[0].Body, "is moved past this change") {
+			t.Errorf("got %v", got)
+		}
+	})
 	t.Run("a ported file that is nowhere is reported", func(t *testing.T) {
 		u := newWatchUpstream()
-		delete(u.files, sonarrRp+"@"+recordedP+"/"+portedPath)
+		delete(u.files, sonarrRp+"@"+portedAt+"/"+portedPath)
 		u.atHead(sonarrRp, portedPath, "")
 		if got := runNotices(t, u); len(got) != 1 || !strings.Contains(got[0].Body, "the manifest names a wrong path") {
 			t.Errorf("got %v", got)

@@ -237,6 +237,9 @@ func TestPortsAreTheNoticesFiles(t *testing.T) {
 	got := map[string]map[string]bool{"sonarr": {}, "radarr": {}}
 	for _, p := range m.Watch.Ports {
 		got[p.Upstream][path.Base(p.Path)] = true
+		if !strings.Contains(string(b), "at commit "+p.Commit) {
+			t.Errorf("%s: the notices name no commit %s", p.Path, p.Commit)
+		}
 	}
 	if want := map[string]map[string]bool{"sonarr": sonarr, "radarr": radarr}; len(sonarr) < 5 || !reflect.DeepEqual(got, want) {
 		t.Errorf("the watch covers %v, the notices name %v", got, want)

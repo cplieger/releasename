@@ -169,11 +169,23 @@ type watchDecl struct {
 }
 
 // portDecl is one C# file with code that Go names hold, written by hand, such
-// as "upstream/parse.go: group". A changed line in it opens a notice.
+// as "upstream/parse.go: group", as it stood at Commit. A line changed since then
+// opens a notice, which stays until the Go code was looked at and Commit is moved.
 type portDecl struct {
 	Upstream string `json:"upstream"`
 	Path     string `json:"path"`
 	Go       string `json:"go"`
+	Commit   string `json:"commit"`
+}
+
+// port is the row of a ported file, or nil.
+func (m *manifest) port(upstream, file string) *portDecl {
+	for i := range m.Watch.Ports {
+		if p := &m.Watch.Ports[i]; p.Upstream == upstream && p.Path == file {
+			return p
+		}
+	}
+	return nil
 }
 
 // classDecl is one out-of-model class. Stems are path.Match patterns; the
@@ -370,8 +382,8 @@ func (m *manifest) validateWatch() error {
 	ported := map[logicFile]bool{}
 	for _, p := range m.Watch.Ports {
 		f := logicFile{p.Upstream, p.Path}
-		if _, ok := m.Upstreams[p.Upstream]; !ok || p.Go == "" || ported[f] {
-			return fmt.Errorf("watch port %s %s: needs a known upstream, the Go names, and one row", p.Upstream, p.Path)
+		if _, ok := m.Upstreams[p.Upstream]; !ok || p.Go == "" || !portCommitRE.MatchString(p.Commit) || ported[f] {
+			return fmt.Errorf("watch port %s %s: needs a known upstream, the Go names, a full commit, and one row", p.Upstream, p.Path)
 		}
 		ported[f] = true
 		if err := checkRepoPath(p.Path); err != nil {
