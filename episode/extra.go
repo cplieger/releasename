@@ -57,44 +57,41 @@ func ownsNoTitle(toks []token, k int) bool {
 }
 
 // extraWord is the kind that token k names, a number glued to it left out ("ED01",
-// "OVA2"). The short words count in capitals alone.
+// "OVA2").
 func extraWord(toks []token, k int) Extra {
-	if toks[k].inside && crc(toks[k].text) {
+	t := toks[k]
+	if t.inside && crc(t.text) {
 		return 0
 	}
-	word := cutNumber(toks[k].text)
-	if isThemeWord(word) {
+	word := cutNumber(t.text)
+	switch lower := strings.ToLower(word); {
+	case isThemeWord(word):
 		return ExtraTheme
+	case lower == "special" && (k == 0 || toks[k-1].inside && !t.inside):
+		return 0 // as the first word it is the title's ("Special 7 - 12")
+	case lower == "special" && nextIs(toks, k, "edition"), lower == "music" && !nextIs(toks, k, "video"):
+		return 0
+	case shortExtras[word] != 0:
+		return shortExtras[word]
+	default:
+		return extraWords[lower]
 	}
-	switch word {
-	case "SP":
-		return ExtraSpecial
-	case "PV", "CM", "MV":
-		return ExtraClip
-	}
-	next := ""
-	if k+1 < len(toks) {
-		next = strings.ToLower(toks[k+1].text)
-	}
-	switch strings.ToLower(word) {
-	case "creditless", "textless":
-		return ExtraTheme
-	case "ova", "ovas", "oad", "oads", "specials", "extras":
-		return ExtraSpecial
-	case "special":
-		// As the first word it is the title's ("Special 7 - 12").
-		if next != "edition" && k > 0 && toks[k].inside == toks[k-1].inside {
-			return ExtraSpecial
-		}
-	case "menu", "menus", "trailer", "teaser", "preview":
-		return ExtraClip
-	case "music":
-		if next == "video" {
-			return ExtraClip
-		}
-	}
-	return 0
 }
+
+func nextIs(toks []token, k int, word string) bool {
+	return k+1 < len(toks) && strings.EqualFold(toks[k+1].text, word)
+}
+
+// shortExtras count in capitals alone, extraWords in any case.
+var (
+	shortExtras = map[string]Extra{"SP": ExtraSpecial, "PV": ExtraClip, "CM": ExtraClip, "MV": ExtraClip}
+	extraWords  = map[string]Extra{
+		"creditless": ExtraTheme, "textless": ExtraTheme,
+		"ova": ExtraSpecial, "ovas": ExtraSpecial, "oad": ExtraSpecial, "oads": ExtraSpecial,
+		"special": ExtraSpecial, "specials": ExtraSpecial, "extras": ExtraSpecial,
+		"menu": ExtraClip, "menus": ExtraClip, "trailer": ExtraClip, "teaser": ExtraClip, "preview": ExtraClip, "music": ExtraClip,
+	}
+)
 
 func isThemeWord(word string) bool {
 	switch strings.ToLower(word) {
