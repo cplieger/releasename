@@ -12,6 +12,7 @@ package upstream
 import (
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -46,7 +47,7 @@ var ports = map[string]*groupPort{
 // .NET's Unicode ones, as the name runes reach past ASCII.
 type groupPort struct {
 	name    func(rune) bool
-	ahead   *regexp.Regexp
+	token   *regexp.Regexp
 	behind  *regexp.Regexp
 	bracket *regexp.Regexp
 }
@@ -56,13 +57,13 @@ var groupNames = []string{"", "releasegroup", "part2"}
 var (
 	releaseGroupEpisode = groupPort{
 		name:    foldIn(unicode.RangeTable{R16: []unicode.Range16{{Lo: '0', Hi: '9', Stride: 1}, {Lo: 'A', Hi: 'Z', Stride: 1}, {Lo: 'a', Hi: 'z', Stride: 1}, {Lo: 0xC0, Hi: 0xD6, Stride: 1}, {Lo: 0xD8, Hi: 0xF6, Stride: 1}, {Lo: 0xF8, Hi: 0xFF, Stride: 1}}}),
-		ahead:   regexp.MustCompile(`(?i)^.+?(?:HDTV|SDTV|480p|576p|720p|1080p|2160p)`),
+		token:   regexp.MustCompile(`(?i)(?:HDTV|SDTV|480p|576p|720p|1080p|2160p)`),
 		behind:  regexp.MustCompile(`(?i)(?:HDTV|SDTV|WEB-DL|Blu-Ray|480p|576p|720p|1080p|2160p|DTS-HD|DTS-X|DTS-MA|DTS-ES|-ES|-EN|-CAT|-GER|-FRA|-FRE|-ITA|\p{Nd}{1,2}-bit|[ ._]\p{Nd}{4}-\p{Nd}{2}|-\p{Nd}{2})$`),
 		bracket: regexp.MustCompile(`(?i)^[-._ ]\[(?P<releasegroup>[A-Za-zÀ-ÖØ-öø-ÿ0-9]+)\]$`),
 	}
 	releaseGroupMovie = groupPort{
 		name:    foldIn(unicode.RangeTable{R16: []unicode.Range16{{Lo: '0', Hi: '9', Stride: 1}, {Lo: 'a', Hi: 'z', Stride: 1}}}),
-		ahead:   regexp.MustCompile(`(?i)^.+?(?:480p|576p|720p|1080p|2160p)`),
+		token:   regexp.MustCompile(`(?i)(?:480p|576p|720p|1080p|2160p)`),
 		behind:  regexp.MustCompile(`(?i)(?:WEB-(?:DL|Rip)|Blu-Ray|480p|576p|720p|1080p|2160p|DTS-HD|DTS-X|DTS-MA|DTS-ES|-ES|-EN|-CAT|-ENG|-JAP|-GER|-FRA|-FRE|-ITA|-HDRip|\p{Nd}{1,2}-bit|[ ._]\p{Nd}{4}-\p{Nd}{2}|-\p{Nd}{2}|tmdb(?:id)?-\p{Nd}+|tt\p{Nd}{7,8})$`),
 		bracket: regexp.MustCompile(`(?i)^[-._ ]\[(?P<releasegroup>[a-z0-9]+)\]$`),
 	}
@@ -82,9 +83,9 @@ func foldIn(t unicode.RangeTable) func(rune) bool {
 	}
 }
 
-func (g *groupPort) attempt(s string, i int) []int {
+func (g *groupPort) attempt(s string, i int, tokens [][]int) []int {
 	if i < len(s) && s[i] == '-' {
-		if m := g.dashed(s, i); m != nil {
+		if m := g.dashed(s, i, tokens); m != nil {
 			return m
 		}
 	}
@@ -115,17 +116,17 @@ func (g *groupPort) run(s string, start int) []int {
 
 // dashed tries alternative one in backtracking order: the longest name, with
 // the longest part2 first and then none, before a shorter name.
-func (g *groupPort) dashed(s string, i int) []int {
+func (g *groupPort) dashed(s string, i int, tokens [][]int) []int {
 	names := g.run(s, i+1)
 	for _, n1 := range slices.Backward(names) {
 		if n1 < len(s) && s[n1] == '-' {
 			for _, n2 := range slices.Backward(g.run(s, n1+1)) {
-				if end, ok := g.ends(s, n2, s[n1:n2]); ok {
+				if end, ok := g.ends(s, n2, s[n1:n2], tokens); ok {
 					return []int{i, end, i + 1, n2, n1, n2}
 				}
 			}
 		}
-		if end, ok := g.ends(s, n1, ""); ok {
+		if end, ok := g.ends(s, n1, "", tokens); ok {
 			return []int{i, end, i + 1, n1, -1, -1}
 		}
 	}
@@ -136,16 +137,17 @@ func (g *groupPort) dashed(s string, i int) []int {
 // returns where the match ends. The rune before e is a name rune, a word
 // rune, so \b holds before a non-word rune; '_' is the one word rune
 // [-._ ] then takes.
-func (g *groupPort) ends(s string, e int, part2 string) (int, bool) {
-	if g.ahead.MatchString(s[e:]) {
+func (g *groupPort) ends(s string, e int, part2 string, tokens [][]int) (int, bool) {
+	next := sort.Search(len(tokens), func(i int) bool { return tokens[i][0] > e })
+	if next < len(tokens) && !strings.Contains(s[e:tokens[next][0]], "\n") {
 		return 0, false
 	}
 	before := s[:e]
-	if g.behind.MatchString(before) {
+	if g.behind.MatchString(tail(before)) {
 		return 0, false
 	}
 	if part2 != "" && len(before) >= len(part2) && strings.EqualFold(before[len(before)-len(part2):], part2) &&
-		g.behind.MatchString(before[:len(before)-len(part2)]) {
+		g.behind.MatchString(tail(before[:len(before)-len(part2)])) {
 		return 0, false
 	}
 	if e == len(s) {
@@ -161,10 +163,19 @@ func (g *groupPort) ends(s string, e int, part2 string) (int, bool) {
 	return 0, false
 }
 
+// tail is all of s a behind pattern can reach: its digits at the end, which
+// "tmdb-" takes any number of, and 40 bytes, past the ten runes of the
+// longest other one. The pattern runs once for each end, so over all of s a
+// name of nothing but dashes would cost the square of its length.
+func tail(s string) string {
+	digits := strings.TrimRightFunc(s, unicode.IsDigit)
+	return s[max(0, len(digits)-40):]
+}
+
 // find is Match(s, from) over attempt; the port never matches empty.
-func (g *groupPort) find(s string, from int) []int {
+func (g *groupPort) find(s string, from int, tokens [][]int) []int {
 	for i := from; i < len(s); {
-		if m := g.attempt(s, i); m != nil {
+		if m := g.attempt(s, i, tokens); m != nil {
 			return m
 		}
 		_, w := utf8.DecodeRuneInString(s[i:])
@@ -175,9 +186,10 @@ func (g *groupPort) find(s string, from int) []int {
 
 // findAll is Matches: each search starts where the last match ended.
 func (g *groupPort) findAll(s string) [][]int {
+	tokens := g.token.FindAllStringIndex(s, -1)
 	var all [][]int
 	for pos := 0; pos < len(s); {
-		m := g.find(s, pos)
+		m := g.find(s, pos, tokens)
 		if m == nil {
 			break
 		}
