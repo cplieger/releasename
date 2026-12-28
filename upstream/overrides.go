@@ -121,52 +121,44 @@ func (g *groupPort) dashed(s string, i int, tokens [][]int) []int {
 	for _, n1 := range slices.Backward(names) {
 		if n1 < len(s) && s[n1] == '-' {
 			for _, n2 := range slices.Backward(g.run(s, n1+1)) {
-				if end, ok := g.ends(s, n2, s[n1:n2], tokens); ok {
+				if end, ok := g.ends(s, n2, n1, tokens); ok {
 					return []int{i, end, i + 1, n2, n1, n2}
 				}
 			}
 		}
-		if end, ok := g.ends(s, n1, "", tokens); ok {
+		if end, ok := g.ends(s, n1, n1, tokens); ok {
 			return []int{i, end, i + 1, n1, -1, -1}
 		}
 	}
 	return nil
 }
 
-// ends checks the lookahead, the lookbehind and (?:\b|[-._ ]|$) at e and
-// returns where the match ends. The rune before e is a name rune, a word
+// ends checks (?:\b|[-._ ]|$) at e, then the lookahead and the lookbehind,
+// and returns where the match ends. The rune before e is a name rune, a word
 // rune, so \b holds before a non-word rune; '_' is the one word rune
-// [-._ ] then takes.
-func (g *groupPort) ends(s string, e int, part2 string, tokens [][]int) (int, bool) {
+// [-._ ] then takes. first is where part2 begins, or e without one: the
+// lookbehind also looks at the text before part2.
+func (g *groupPort) ends(s string, e, first int, tokens [][]int) (int, bool) {
+	end := e
+	if r, _ := utf8.DecodeRuneInString(s[e:]); r == '_' {
+		end++
+	} else if e < len(s) && netregex.IsWordChar(r) {
+		return 0, false
+	}
 	next := sort.Search(len(tokens), func(i int) bool { return tokens[i][0] > e })
 	if next < len(tokens) && !strings.Contains(s[e:tokens[next][0]], "\n") {
 		return 0, false
 	}
-	before := s[:e]
-	if g.behind.MatchString(tail(before)) {
+	if g.behind.MatchString(tail(s[:e])) || first < e && g.behind.MatchString(tail(s[:first])) {
 		return 0, false
 	}
-	if part2 != "" && len(before) >= len(part2) && strings.EqualFold(before[len(before)-len(part2):], part2) &&
-		g.behind.MatchString(tail(before[:len(before)-len(part2)])) {
-		return 0, false
-	}
-	if e == len(s) {
-		return e, true
-	}
-	r, _ := utf8.DecodeRuneInString(s[e:])
-	switch {
-	case !netregex.IsWordChar(r):
-		return e, true
-	case r == '_':
-		return e + 1, true
-	}
-	return 0, false
+	return end, true
 }
 
 // tail is all of s a behind pattern can reach: its digits at the end, which
 // "tmdb-" takes any number of, and 40 bytes, past the ten runes of the
 // longest other one. The pattern runs once for each end, so over all of s a
-// name of nothing but dashes would cost the square of its length.
+// name of many dashes would cost the square of its length.
 func tail(s string) string {
 	digits := strings.TrimRightFunc(s, unicode.IsDigit)
 	return s[max(0, len(digits)-40):]
