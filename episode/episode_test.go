@@ -108,7 +108,8 @@ func TestRead(t *testing.T) {
 		{"[CBM]_Monster_-_11_-_511_Kinderheim_[6C70C4E4]", "abs 11"},
 		{"[Grp] Show - 082 - Yusei Fudo - 100% Chance of Defeat", "abs 82"},
 		{"[Grp] Show - 100 Years Quest - 01 (1080p)", "abs 1"},
-		{"[Grp] Show - 05 The Title", "abs 5"},
+		{"[Grp] Show - 05 The Title", "abs 5, bare"},
+		{"[Grp] Fairy Tail - 100 Years Quest [1080p]", "abs 100, bare"},
 		{"Show.E05.1080p", "abs 5"},
 		{"Show EP05 1080p", "abs 5"},
 		{"Show - Episode 22 - Tip Off", "abs 22"},
@@ -142,6 +143,22 @@ func TestRead(t *testing.T) {
 		{"Opening 07", "theme"},
 		{"[Grp] Show [ED142E86]", ""},
 		{"", ""},
+
+		// A half behind a mark, two episodes apart, tags with a point, a year, a part.
+		{"Air.Gear.S01E21.5.en", "season 1"},
+		{"Show S01 E21.5 [1080p]", "season 1"},
+		{"Show.S01E05.5.1.AAC", "S1E5"},
+		{"Doctor.Who.2005.S01E01E03", "S1E1, S1E3"},
+		{"Show.S01E01E02E03E07", "S1E1-3, S1E7"},
+		{"[Grp] Fallout S01 [2160p AAC 2.0]", "season 1, pack"},
+		{"Fallout S01 1080p AAC 2.0 x264", "season 1, pack"},
+		{"Fallout S01 - 2024 [2160p]", "season 1, pack"},
+		{"[Grp] Re:ZERO S02 Part 2 [1080p]", "season 2"},
+		{"[Grp] Sword Art Online NCOP E02 [BD]", "theme"},
+		{"Show OVA02", "abs 2, special"},
+		{"Pop.Team.Epic.SP04.Felt.Model.Female.Version.1080p", "abs 4, special"},
+		{"One Piece - 0570 v2 (WEB 1080p)", "abs 570"},
+		{"Dirty Pair - 26 END (BDRip 1440x1080p)", "abs 26"},
 
 		// Two episodes in one file, and a mark without its E.
 		{"[aro] Hourou Musuko - 10+11 [BD 1080p HEVC FLAC]", "abs 10-11"},
@@ -178,7 +195,7 @@ func TestRead(t *testing.T) {
 		{"[Grp] Show - OVA - NCED [1080p]", "theme"},
 		{"nced2", "theme"},
 		{"Nokotan.S01.Bonus.Video.1080p", "season 1, special"},
-		{"Kuroko's_Basketball_Bloopers_S1_Vol_1", "season 1, pack"},
+		{"Kuroko's_Basketball_Bloopers_S1_Vol_1", "season 1"},
 		{"[BKC] Gintama Shinyaku Benizakura Hen (Special) [DVDrip 1024x576]", "special"},
 		{"[Grp] Show 21v2 (BD 1080p) [ED38807C]", "abs 21, bare"},
 		{"[HorribleSubs] Special 7 - Special Crime Investigation Unit - 12 [1080p]", "abs 12"},
@@ -202,6 +219,9 @@ func TestRead(t *testing.T) {
 
 // TestReadStart: the title ends where the first season or episode begins.
 func TestReadStart(t *testing.T) {
+	if r := episode.Read("Show S03 Bonus S01E02"); r.Season != 3 || len(r.Episodes) != 1 || r.Episodes[0].Season != 1 {
+		t.Errorf("a name of two seasons = %+v, want season 3 and an episode of season 1", r)
+	}
 	for _, c := range []struct{ title, rest string }{
 		{"Show.", "S01E05.1080p"},
 		{"Show ", "S03 Bonus S01E02"},

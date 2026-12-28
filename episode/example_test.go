@@ -13,8 +13,10 @@ func Example() {
 	}
 
 	r = episode.Read("[Group] Show - 26 [1080p].mkv")
-	fmt.Println(r.HasSeason, r.Absolute.First)
+	if r.HasAbsolute && !r.Bare {
+		fmt.Println(r.Absolute.First)
+	}
 	// Output:
 	// 2 5 5
-	// false 26
+	// 26
 }

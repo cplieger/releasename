@@ -28,18 +28,21 @@ type Reading struct {
 	// Leading is a bare number at the very start ("6 - A Golden Crown"), when
 	// HasLeading. It is an episode only where the season is known from elsewhere.
 	Leading int
-	// Season is the season the name states, when HasSeason.
+	// Season is the first season the name states, when HasSeason. A name can hold an
+	// episode of another one ("Show S03 Bonus S01E02"): see Episodes.
 	Season int
 	// Start is the byte where the first season or episode begins, so the title
-	// stands before it; -1 when the name states none.
+	// stands before it, or -1 when the name states none. Where Bare is set, the
+	// number there can be the title's last word.
 	Start       int
 	HasAbsolute bool
-	// Bare is an Absolute that is neither behind a dash nor behind a word
-	// ("Gintama 127"), so it can also belong to the title ("Mob Psycho 100").
+	// Bare is an Absolute that can also belong to the title: a spaced one ("Gintama
+	// 127", but "Mob Psycho 100") or one with more words behind it ("- 05 The Title",
+	// but "- 100 Years Quest"). Believe it where the files of a release count up in it.
 	Bare       bool
 	HasLeading bool
 	HasSeason  bool
-	// Pack is a season with no episode, no number and no Extra beside it.
+	// Pack is a season with no episode, no number, no part and no Extra beside it.
 	Pack bool
 	// Extra is what the name says it is in place of an episode. A special with its
 	// season has no number here; one with none keeps it as Absolute.
@@ -98,6 +101,9 @@ const (
 // lengths, so a year is none: "S01E01-1923" would span 1 to 1923.
 const maxLooseEpisode = 999
 
+// maxName bounds what a reading costs, as releasename.MaxNameLen does for Parse.
+const maxName = 512
+
 // maxDigits is the longest bare number that can be an episode.
 const maxDigits = 4
 
@@ -107,28 +113,46 @@ const maxLettered = 5
 // Read reads what name states. A range counts only when it does not run
 // backwards, and past episode 999 only behind a letter, a word or a dash and when
 // both its numbers have as many digits ("E1000-E1010"); of any other the first number counts alone. A half ("12.5") is
-// no number.
+// no number. It reads at most 512 bytes of a name.
 func Read(name string) Reading {
-	name = strings.ReplaceAll(name, "_", " ")
+	name = strings.ReplaceAll(name[:min(len(name), maxName)], "_", " ")
 	r := read(name)
-	out := Reading{Start: -1, Extra: r.extra()}
+	out := Reading{Start: -1, Extra: r.extra(), Episodes: r.spans()}
 	out.Season, out.HasSeason = r.season()
-	out.Episodes = r.spans()
 	at := -1
-	if len(r.shapes) == 0 && len(out.Episodes) == 0 {
-		out.Absolute, out.Bare, at = r.absolute()
-		out.HasAbsolute = at >= 0
-	}
-	out.Pack = out.HasSeason && len(out.Episodes) == 0 && !out.HasAbsolute && !r.half && out.Extra == 0 && !r.statesEpisode()
 	if len(out.Episodes) == 0 {
+		if len(r.shapes) == 0 {
+			at = r.readAbsolute(&out)
+		}
 		out.Leading, out.HasLeading = leading(name)
+		out.Pack = out.HasSeason && !out.HasAbsolute && !r.partial && !r.isPart() && out.Extra == 0 && !r.statesEpisode()
 	}
-	// In the name of one episode the word belongs to its title.
-	one := len(out.Episodes) == 1 && out.Episodes[0].First == out.Episodes[0].Last ||
-		out.HasAbsolute && out.Absolute.First == out.Absolute.Last
-	out.Complete = !one && completeRe.MatchString(name)
+	out.Complete = !out.isOne() && completeRe.MatchString(name)
 	out.Start = r.start(at)
 	return out
+}
+
+// readAbsolute writes the number of a name with no season beside it to out and
+// returns where it stands, or -1.
+func (r *reading) readAbsolute(out *Reading) (at int) {
+	e, u, bare := r.absolute()
+	if u == nil {
+		return -1
+	}
+	out.Absolute, out.HasAbsolute, out.Bare = e, true, bare
+	if u.extra && out.Extra == 0 {
+		out.Extra = ExtraSpecial
+	}
+	return u.at
+}
+
+// isOne reports the name of one episode, where a word such as "Complete" belongs
+// to its title.
+func (r *Reading) isOne() bool {
+	if len(r.Episodes) == 1 {
+		return r.Episodes[0].First == r.Episodes[0].Last
+	}
+	return r.HasAbsolute && r.Absolute.First == r.Absolute.Last
 }
 
 // spans are the marks and, under a season stated before them, the episodes in
@@ -149,6 +173,23 @@ func (r *reading) spans() []Span {
 		}
 	}
 	return out
+}
+
+// isPart reports a part or volume behind the season ("S02 Part 2"), which is not the
+// whole of it.
+func (r *reading) isPart() bool {
+	for k := range r.toks {
+		if !r.behindSeason(k) || k+1 == len(r.toks) {
+			continue
+		}
+		switch strings.ToLower(r.toks[k].text) {
+		case "part", "pt", "vol", "volume", "cour", "disc":
+			if _, ok := number(r.toks[k+1].text); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // season is that of the first S## token, a marker's included, else of "Season N",
@@ -186,9 +227,9 @@ func (r *reading) statesEpisode() bool {
 	return false
 }
 
-// absolute is the episode of a name with no season beside it, and where it stands,
-// or -1: the one of the lowest rank.
-func (r *reading) absolute() (e Range, bare bool, at int) {
+// absolute is the episode of a name with no season beside it, and its run, or nil:
+// the one of the lowest rank.
+func (r *reading) absolute() (e Range, u *run, bare bool) {
 	var best [spacedNumber + 1]*run
 	for i := range r.runs {
 		u := &r.runs[i]
@@ -203,10 +244,10 @@ func (r *reading) absolute() (e Range, bare bool, at int) {
 			continue
 		}
 		if e, ok := u.episodes(); ok {
-			return e, k == spacedNumber, u.at
+			return e, u, k == spacedNumber || k == dashed
 		}
 	}
-	return Range{}, false, -1
+	return Range{}, nil, false
 }
 
 // The ranks of a number with no season: behind a dash with no more words after it
