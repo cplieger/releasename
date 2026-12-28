@@ -23,10 +23,11 @@ type Reading struct {
 	// the name.
 	Episodes []Span
 	// Marks is where the name states its seasons and episodes, in order and apart
-	// from each other: "S01E05", "Season 2", the "05" of " - 05". The whole "S01E21.5"
-	// and the "S03" of "S01-S03" are there too; of any other number that this Reading
-	// does not hold, Leading included, there is none. The title is in what stands before
-	// the first one. Where Bare is set, the one of Absolute can be the title's own number.
+	// from each other: "S01E05", "Season 2", the "05" of " - 05". Three that
+	// this Reading does not hold are there too: the whole "S01E21.5", the "S03" of
+	// "S01-S03" and the number of the whole show in "- 027 - S02E01". Leading has none.
+	// The title is in what stands before the first one. Where Bare is set, the one of
+	// Absolute can be the title's own number.
 	Marks []Mark
 	// Absolute is the episode or range the name states apart from a season, when
 	// HasAbsolute. A name with one of Episodes has none. Where HasSeason is set too
@@ -173,6 +174,9 @@ func (r *reading) spans() []Span {
 	var out []Span
 	for i := range r.runs {
 		u := &r.runs[i]
+		if len(r.shapes) > 0 && u.form == byDash && u.alone && !u.extra {
+			r.used = append(r.used, u.mark) // "- 027 - S02E01"
+		}
 		// Beside a marker, which numbers the name, a lone number is a tag or a
 		// group's ("x264-E02") and bare digits a title's ("Part.1-2"), so only
 		// a lettered run of numbers adds episodes.
