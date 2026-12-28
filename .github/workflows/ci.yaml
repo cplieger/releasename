@@ -1,0 +1,37 @@
+# Synced from cplieger/ci/.github/workflow-templates/ci.yml — DO NOT EDIT.
+# No paths-ignore: a workflow skipped by a path filter leaves the required
+# ci / validate pending forever, so the meta ci.yaml skips its heavy jobs on a
+# pull request that changes only docs instead.
+name: CI
+
+# Both branches stay listed: a repo that has not adopted a dev branch keeps
+# its checks on main, and one that has gets them on dev.
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same ref for PR events only: rapid pushes to a
+# PR branch otherwise stack full CI batteries that compete for the account's
+# 20 concurrent-job budget. A push never cancels the running one, but GitHub
+# keeps one pending run per group, so a newer push replaces a pending one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    # The dead-code check uploads its findings to code scanning.
+    permissions:
+      contents: read
+      security-events: write
+    uses: cplieger/ci/.github/workflows/ci.yaml@cc7303044706e6b14e5d46e818b4e8b660a89aca # v3
+    with:
+      runner: ${{ vars.CI_RUNNER }}
+      go-test-timeout: ${{ vars.GO_TEST_TIMEOUT }}
+      install-gitleaks: ${{ vars.CI_INSTALL_GITLEAKS == 'true' }}
