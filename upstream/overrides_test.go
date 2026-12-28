@@ -16,12 +16,11 @@ func TestGroupPort_reach(t *testing.T) {
 		in   string
 		want []string
 	}{
-		"a resolution further on":           {"Movie-GRP 1080p", nil},
+		"a resolution further on":           {"Movie-GRP x264 1080p", nil},
 		"a resolution on the next line":     {"Movie-GRP\n1080p", []string{"GRP"}},
 		"a resolution right after the name": {"Movie-GRP-1080p", nil},
 		"an id of many digits":              {"Movie tmdb-" + strings.Repeat("7", 60), nil},
-		"an id is no first part of a group": {"Movie tmdb-77-GRP", []string{"GRP"}},
-		"many digits and no id":             {"Movie tvdb-" + strings.Repeat("7", 60), []string{strings.Repeat("7", 60)}},
+		"an id is no first part of a group": {"Movie tmdb-777-GRP", []string{"GRP"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var got []string

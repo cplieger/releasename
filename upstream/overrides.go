@@ -12,7 +12,6 @@ package upstream
 import (
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -117,16 +116,18 @@ func (g *groupPort) run(s string, start int) []int {
 // dashed tries alternative one in backtracking order: the longest name, with
 // the longest part2 first and then none, before a shorter name.
 func (g *groupPort) dashed(s string, i int, tokens [][]int) []int {
+	// A word of behind holds one dash at most and 17 bytes before it.
+	from := max(0, i-40)
 	names := g.run(s, i+1)
 	for _, n1 := range slices.Backward(names) {
 		if n1 < len(s) && s[n1] == '-' {
 			for _, n2 := range slices.Backward(g.run(s, n1+1)) {
-				if end, ok := g.ends(s, n2, n1, tokens); ok {
+				if end, ok := g.ends(s, from, n1, n2, tokens); ok {
 					return []int{i, end, i + 1, n2, n1, n2}
 				}
 			}
 		}
-		if end, ok := g.ends(s, n1, n1, tokens); ok {
+		if end, ok := g.ends(s, from, n1, n1, tokens); ok {
 			return []int{i, end, i + 1, n1, -1, -1}
 		}
 	}
@@ -137,31 +138,22 @@ func (g *groupPort) dashed(s string, i int, tokens [][]int) []int {
 // and returns where the match ends. The rune before e is a name rune, a word
 // rune, so \b holds before a non-word rune; '_' is the one word rune
 // [-._ ] then takes. first is where part2 begins, or e without one: the
-// lookbehind also looks at the text before part2.
-func (g *groupPort) ends(s string, e, first int, tokens [][]int) (int, bool) {
+// lookbehind also looks at the text before part2. tokens are all resolution
+// tokens of s, and the lookahead's "." stops at a line end.
+func (g *groupPort) ends(s string, from, first, e int, tokens [][]int) (int, bool) {
 	end := e
 	if r, _ := utf8.DecodeRuneInString(s[e:]); r == '_' {
 		end++
 	} else if e < len(s) && netregex.IsWordChar(r) {
 		return 0, false
 	}
-	next := sort.Search(len(tokens), func(i int) bool { return tokens[i][0] > e })
-	if next < len(tokens) && !strings.Contains(s[e:tokens[next][0]], "\n") {
+	if slices.ContainsFunc(tokens, func(t []int) bool { return t[0] > e && !strings.Contains(s[e:t[0]], "\n") }) {
 		return 0, false
 	}
-	if g.behind.MatchString(tail(s[:e])) || first < e && g.behind.MatchString(tail(s[:first])) {
+	if g.behind.MatchString(s[from:e]) || first < e && g.behind.MatchString(s[from:first]) {
 		return 0, false
 	}
 	return end, true
-}
-
-// tail is all of s a behind pattern can reach: its digits at the end, which
-// "tmdb-" takes any number of, and 40 bytes, past the ten runes of the
-// longest other one. The pattern runs once for each end, so over all of s a
-// name of many dashes would cost the square of its length.
-func tail(s string) string {
-	digits := strings.TrimRightFunc(s, unicode.IsDigit)
-	return s[max(0, len(digits)-40):]
 }
 
 // find is Match(s, from) over attempt; the port never matches empty.
