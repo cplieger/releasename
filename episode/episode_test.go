@@ -177,6 +177,8 @@ func TestRead(t *testing.T) {
 		{"Trailer Park Boys S01 1080p", "season 1, pack"},
 		{"[Grp] Show - OVA - NCED [1080p]", "theme"},
 		{"nced2", "theme"},
+		{"Nokotan.S01.Bonus.Video.1080p", "season 1, special"},
+		{"Kuroko's_Basketball_Bloopers_S1_Vol_1", "season 1, pack"},
 		{"[BKC] Gintama Shinyaku Benizakura Hen (Special) [DVDrip 1024x576]", "special"},
 		{"[Grp] Show 21v2 (BD 1080p) [ED38807C]", "abs 21, bare"},
 		{"[HorribleSubs] Special 7 - Special Crime Investigation Unit - 12 [1080p]", "abs 12"},

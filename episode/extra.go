@@ -64,18 +64,20 @@ func extraWord(toks []token, k int) Extra {
 		return 0
 	}
 	word := cutNumber(t.text)
-	switch lower := strings.ToLower(word); {
-	case isThemeWord(word):
+	if isThemeWord(word) {
 		return ExtraTheme
-	case lower == "special" && (k == 0 || toks[k-1].inside && !t.inside):
-		return 0 // as the first word it is the title's ("Special 7 - 12")
-	case lower == "special" && nextIs(toks, k, "edition"), lower == "music" && !nextIs(toks, k, "video"):
-		return 0
-	case shortExtras[word] != 0:
-		return shortExtras[word]
-	default:
-		return extraWords[lower]
 	}
+	kind := shortExtras[word]
+	if kind == 0 {
+		kind = extraWords[strings.ToLower(word)]
+	}
+	switch {
+	case strings.EqualFold(word, "music") && !nextIs(toks, k, "video"):
+		return 0
+	case strings.EqualFold(word, "special") && (nextIs(toks, k, "edition") || k == 0 || toks[k-1].inside && !t.inside):
+		return 0 // as the first word it is the title's ("Special 7 - 12")
+	}
+	return kind
 }
 
 func nextIs(toks []token, k int, word string) bool {
@@ -88,7 +90,7 @@ var (
 	extraWords  = map[string]Extra{
 		"creditless": ExtraTheme, "textless": ExtraTheme,
 		"ova": ExtraSpecial, "ovas": ExtraSpecial, "oad": ExtraSpecial, "oads": ExtraSpecial,
-		"special": ExtraSpecial, "specials": ExtraSpecial, "extras": ExtraSpecial,
+		"special": ExtraSpecial, "specials": ExtraSpecial, "extras": ExtraSpecial, "bonus": ExtraSpecial, "bloopers": ExtraSpecial,
 		"menu": ExtraClip, "menus": ExtraClip, "trailer": ExtraClip, "teaser": ExtraClip, "preview": ExtraClip, "music": ExtraClip,
 	}
 )
