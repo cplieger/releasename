@@ -169,8 +169,8 @@ type watchDecl struct {
 }
 
 // portDecl is one C# file with code that Go names hold, written by hand, such
-// as "upstream/parse.go: group", as it stood at Commit. A line changed since then
-// opens a notice, which stays until the Go code was looked at and Commit is moved.
+// as "upstream/parse.go: group". Commit is where the two were last compared by hand:
+// a line changed since then opens a notice, which stays until Commit is moved.
 type portDecl struct {
 	Upstream string `json:"upstream"`
 	Path     string `json:"path"`
