@@ -59,7 +59,7 @@ The full reference is on pkg.go.dev, for the [parser](https://pkg.go.dev/github.
 
 ## Unsupported by design
 
-- **Titles.** Match them with the IDs Sonarr and Radarr report for an item. `episode.Reading.Marks` is where the seasons and episodes stand in the name, so the title is what stands before the first one. Where `Bare` is set, that number can still belong to the title.
+- **Titles.** Match them with the IDs Sonarr and Radarr report for an item. `episode.Reading.Marks` is where the seasons and episodes stand in the name, so the title is in what stands before the first one. Where `Bare` is set, that number can still belong to the title.
 - **Episodes by date and several seasons in one name.** `episode` states none for `Show.2014.06.02` and the first season for `Show.S01-S03`.
 - **Scores.** releasename reports facts, and your code decides which release is better.
 

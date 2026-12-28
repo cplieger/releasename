@@ -625,7 +625,7 @@ func (r *reading) extend(t token) bool {
 		return true
 	}
 	if j := strings.Trim(t.before, " "); e && (j == "+" || j == "&") {
-		r.addRuns(nums, run{season: u.season, mark: t.to(t), form: u.form}) // "E01+E03"
+		r.addRuns(nums, run{season: u.season, mark: Mark{u.mark.From, t.end()}, form: u.form}) // "E01+E03"
 		return true
 	}
 	return false

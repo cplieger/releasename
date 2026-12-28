@@ -285,6 +285,8 @@ func TestRead_marks(t *testing.T) {
 		"Show.{S01E05}v2.1080p",
 		"Show.{S01E01-E12}.1080p",
 		"Show.{S01E01-S01E12}.1080p",
+		"Show.{S01E01+E03}.1080p",
+		"Show.{S01}-{S03}.1080p",
 		"Show.{S02E01E12}.1080p",
 		"Show {S01 E05} 720p",
 		"Show.{Season.2.E5}.720p",
