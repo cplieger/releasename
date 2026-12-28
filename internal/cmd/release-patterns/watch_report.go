@@ -23,6 +23,7 @@ type report struct {
 	why      string
 	footer   string
 	sections []string
+	ported   string // the Go names written by hand from the file, or none
 }
 
 func (r *report) empty() bool { return len(r.sections) == 0 }
@@ -39,6 +40,9 @@ func (r *report) body() string {
 	head.WriteString(r.intro + "\n\n")
 	if r.file != "" {
 		head.WriteString("- File: " + r.file + "\n")
+	}
+	if r.ported != "" {
+		head.WriteString("- Ported by hand to: " + r.ported + "\n")
 	}
 	if r.why != "" {
 		head.WriteString("- Why it is watched: " + r.why + "\n")
@@ -496,10 +500,13 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	r := &report{
 		title:  display(arr) + " " + path.Base(k.name) + " logic changed outside the imported patterns",
 		labels: []string{labelCandidate},
-		intro:  display(arr) + " changed parsing logic outside the patterns releasename imports from this file.",
+		intro:  display(arr) + " changed code in this file outside the patterns releasename imports.",
 		file:   codeSpan(k.name),
 		why:    "a parsing change outside the imported patterns can change how releases are read.",
 		footer: "The watch leaves out comments and blank lines. A changed indentation still shows. " + listedUntil,
+	}
+	if i := slices.IndexFunc(w.m.Watch.Ports, func(p portDecl) bool { return p.Upstream == arr && p.Path == k.name }); i >= 0 {
+		r.ported = codeSpan(w.m.Watch.Ports[i].Go)
 	}
 	prev, prevErr := w.up.file(ctx, w.repos[arr], from, k.name)
 	cur, curErr := w.up.file(ctx, w.repos[arr], to, k.name)

@@ -55,6 +55,12 @@ const watchEnum = `namespace Arr
 }
 `
 
+// watchPorted is a file the manifest imports nothing from.
+const (
+	portedPath  = "src/MediaFiles/Size.cs"
+	watchPorted = "class Size\n{\n    int Limit = 3200;\n}\n"
+)
+
 func watchManifest(radarrDir string) map[string]any {
 	enum := func(upstream, kind string) map[string]any {
 		return map[string]any{
@@ -89,6 +95,9 @@ func watchManifest(radarrDir string) map[string]any {
 		},
 		"watch": map[string]any{"classes": []any{
 			map[string]any{"key": "audio", "title": "audio", "reason": "releasename reads no audio facts.", "stems": []string{"dts*", "aac"}},
+		}, "ports": []any{
+			map[string]any{"upstream": "sonarr", "path": portedPath, "go": "own.go: limits"},
+			map[string]any{"upstream": "sonarr", "path": parserPath, "go": "parse.go: source"},
 		}},
 	}
 }
@@ -122,6 +131,7 @@ func newWatchUpstream() *watchUpstream {
 			u.put(repo, ref, enumPath, watchEnum)
 		}
 		u.put(sonarrRp, ref, parserPath, watchParser)
+		u.put(sonarrRp, ref, portedPath, watchPorted)
 		u.put(trashRepo, ref, sonarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, radarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, sonarrCF+"/funi.json", cfJSON("funi-id", `\bfuni\b`, 1))
@@ -513,6 +523,15 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		u.atHead(sonarrRp, enumPath, strings.Replace(watchEnum, "        Online\n    }\n", "        Online\n    };\n", 1))
 		if got := runNotices(t, u); len(got) != 0 {
 			t.Errorf("got %v", ids(got))
+		}
+	})
+	t.Run("a file ported by hand is watched whole", func(t *testing.T) {
+		u := newWatchUpstream()
+		u.atHead(sonarrRp, portedPath, strings.Replace(watchPorted, "3200", "3000", 1))
+		got := runNotices(t, u)
+		if len(got) != 1 || got[0].ID != "sonarr-logic-size-cs" ||
+			!strings.Contains(got[0].Body, "- Ported by hand to: `own.go: limits`\n") || !strings.Contains(got[0].Body, "+     int Limit = 3000;") {
+			t.Errorf("got %v", got)
 		}
 	})
 	t.Run("a removed file is reported", func(t *testing.T) {

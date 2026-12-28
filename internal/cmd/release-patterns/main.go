@@ -162,8 +162,18 @@ type manifest struct {
 
 // watchDecl routes unimported TRaSH stems: one matching a class's stems
 // goes to that class's digest notice, any other is a candidate of its own.
+// Ports are the files with code that was rewritten in Go by hand.
 type watchDecl struct {
 	Classes []classDecl `json:"classes"`
+	Ports   []portDecl  `json:"ports"`
+}
+
+// portDecl is one C# file with code that Go names hold, written by hand, such
+// as "upstream/parse.go: group". A changed line in it opens a notice.
+type portDecl struct {
+	Upstream string `json:"upstream"`
+	Path     string `json:"path"`
+	Go       string `json:"go"`
 }
 
 // classDecl is one out-of-model class. Stems are path.Match patterns; the
@@ -355,6 +365,17 @@ func (m *manifest) validateWatch() error {
 		seen[c.Key] = true
 		if err := c.validate(); err != nil {
 			return err
+		}
+	}
+	ported := map[logicFile]bool{}
+	for _, p := range m.Watch.Ports {
+		f := logicFile{p.Upstream, p.Path}
+		if _, ok := m.Upstreams[p.Upstream]; !ok || p.Go == "" || ported[f] {
+			return fmt.Errorf("watch port %s %s: needs a known upstream, the Go names, and one row", p.Upstream, p.Path)
+		}
+		ported[f] = true
+		if err := checkRepoPath(p.Path); err != nil {
+			return fmt.Errorf("watch port: %w", err)
 		}
 	}
 	files := map[string]string{}

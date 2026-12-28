@@ -2471,6 +2471,19 @@
     }
   ],
   "watch": {
+    "ports": [
+      { "upstream": "sonarr", "path": "src/NzbDrone.Core/CustomFormats/SpecificationMatchesGroup.cs", "go": "upstream/parse.go: holds" },
+      { "upstream": "sonarr", "path": "src/NzbDrone.Core/MediaFiles/EpisodeImport/Aggregation/Aggregators/Augmenters/Quality/AugmentQualityFromMediaInfo.cs", "go": "upstream/own.go: frameHeight" },
+      { "upstream": "sonarr", "path": "src/NzbDrone.Core/MediaFiles/FileExtensions.cs", "go": "upstream/parse.go: removeExtension" },
+      { "upstream": "sonarr", "path": "src/NzbDrone.Core/Parser/QualityParser.cs", "go": "upstream/parse.go: source, resolution, revision" },
+      { "upstream": "sonarr", "path": "src/NzbDrone.Core/Parser/ReleaseGroupParser.cs", "go": "upstream/parse.go: group; upstream/overrides.go" },
+      { "upstream": "radarr", "path": "src/NzbDrone.Core/CustomFormats/SpecificationMatchesGroup.cs", "go": "upstream/parse.go: holds" },
+      { "upstream": "radarr", "path": "src/NzbDrone.Core/MediaFiles/FileExtensions.cs", "go": "upstream/parse.go: removeExtension" },
+      { "upstream": "radarr", "path": "src/NzbDrone.Core/MediaFiles/MovieImport/Aggregation/Aggregators/Augmenters/Quality/AugmentQualityFromMediaInfo.cs", "go": "upstream/own.go: frameHeight" },
+      { "upstream": "radarr", "path": "src/NzbDrone.Core/Parser/Parser.cs", "go": "upstream/parse.go: editions" },
+      { "upstream": "radarr", "path": "src/NzbDrone.Core/Parser/QualityParser.cs", "go": "upstream/parse.go: source, resolution, revision" },
+      { "upstream": "radarr", "path": "src/NzbDrone.Core/Parser/ReleaseGroupParser.cs", "go": "upstream/parse.go: group; upstream/overrides.go" }
+    ],
     "classes": [
       {
         "key": "audio",
