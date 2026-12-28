@@ -39,27 +39,52 @@ type Reading struct {
 	Bare       bool
 	HasLeading bool
 	HasSeason  bool
-	// Pack is a season with no episode beside it.
+	// Pack is a season with no episode, no number and no Extra beside it.
 	Pack bool
-	// Creditless is an opening or ending without its credits (NCOP, NCED).
-	Creditless bool
+	// Extra is what the name says it is in place of an episode. A special with its
+	// season has no number here; one with none keeps it as Absolute.
+	Extra Extra
 	// Complete is a word for a release that holds everything (Complete, Batch).
 	Complete bool
 }
 
-// Span is the episodes First to Last of a season, both included.
+// Span is the episodes First to Last of a season, both included. Its length has no
+// limit: "S01E0001-E9999" is one of 9,999, so bound what you count through.
 type Span struct{ Season, First, Last int }
 
-// Range is the episodes First to Last, both included.
+// Range is the episodes First to Last, both included, and has no limit either.
 type Range struct{ First, Last int }
+
+// Extra is a kind of video beside the episodes.
+type Extra uint8
+
+// The extras; the zero value is none. A "+ OVA" behind a season is none: the
+// release holds both.
+const (
+	ExtraSpecial Extra = iota + 1 // SP, OVA, OAD, Special, Extras
+	ExtraTheme                    // an opening or ending: NCOP, ED 2, Clean Opening
+	ExtraClip                     // PV, CM, Menu, Trailer, Preview, Music Video
+)
+
+// String is the extra's word for a log: "special", "theme", "clip", or "none".
+func (e Extra) String() string {
+	switch e {
+	case ExtraSpecial:
+		return "special"
+	case ExtraTheme:
+		return "theme"
+	case ExtraClip:
+		return "clip"
+	}
+	return "none"
+}
 
 var (
 	// markerRe reads S##E## inside one token, so a marker glued to its title
 	// ("TheOfficeS01E05") still reads: the digits after both letters delimit it,
 	// and an audio tag ("DTS5.1") or a word ("Edition") lacks one of them.
-	markerRe     = regexp.MustCompile(`(?i)s(\d+)e(\d+)`)
-	creditlessRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:NC[ ._-]?(?:OP|ED)(?:[^a-z]|$)|creditless|clean[ ._-](?:op|ed|opening|ending)(?:[^a-z]|$))`)
-	completeRe   = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:batch|complete)(?:[^a-z0-9]|$)`)
+	markerRe   = regexp.MustCompile(`(?i)s(\d+)e(\d{1,5})`)
+	completeRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:batch|complete)(?:[^a-z0-9]|$)`)
 )
 
 // A file suffix after a spaced number is at most three dotted tokens of up to
@@ -76,6 +101,9 @@ const maxLooseEpisode = 999
 // maxDigits is the longest bare number that can be an episode.
 const maxDigits = 4
 
+// maxLettered is the longest number behind an E: one of six digits is a date.
+const maxLettered = 5
+
 // Read reads what name states. A range counts only when it does not run
 // backwards, and past episode 999 only behind a letter, a word or a dash and when
 // both its numbers have as many digits ("E1000-E1010"); of any other the first number counts alone. A half ("12.5") is
@@ -83,15 +111,15 @@ const maxDigits = 4
 func Read(name string) Reading {
 	name = strings.ReplaceAll(name, "_", " ")
 	r := read(name)
-	out := Reading{Start: -1, Creditless: creditlessRe.MatchString(name)}
+	out := Reading{Start: -1, Extra: r.extra()}
 	out.Season, out.HasSeason = r.season()
 	out.Episodes = r.spans()
-	out.Pack = out.HasSeason && !r.statesEpisode()
 	at := -1
 	if len(r.shapes) == 0 && len(out.Episodes) == 0 {
 		out.Absolute, out.Bare, at = r.absolute()
 		out.HasAbsolute = at >= 0
 	}
+	out.Pack = out.HasSeason && len(out.Episodes) == 0 && !out.HasAbsolute && !r.half && out.Extra == 0 && !r.statesEpisode()
 	if len(out.Episodes) == 0 {
 		out.Leading, out.HasLeading = leading(name)
 	}
@@ -112,7 +140,7 @@ func (r *reading) spans() []Span {
 		// Beside a marker, which numbers the name, a lone number is a tag or a
 		// group's ("x264-E02") and bare digits a title's ("Part.1-2"), so only
 		// a lettered run of numbers adds episodes.
-		if u.form != byMarker && len(r.shapes) > 0 && (len(u.nums) == 1 || !u.form.lettered()) || !u.states() {
+		if u.extra || u.form != byMarker && len(r.shapes) > 0 && (len(u.nums) == 1 || !u.form.lettered()) || !u.states() {
 			continue
 		}
 		season, seasoned := r.seasonOf(u)
@@ -191,7 +219,7 @@ const (
 )
 
 func (r *reading) rank(u *run) (rank int, ok bool) {
-	if _, _, isRange := u.span(); !u.readsAlone() || len(u.nums) > 1 && !isRange && !u.form.lettered() {
+	if _, _, isRange := u.span(); !u.readsAlone() || u.extra && len(r.stated) > 0 || len(u.nums) > 1 && !isRange && !u.form.lettered() {
 		return 0, false
 	}
 	switch u.form {

@@ -10,6 +10,8 @@ type reading struct {
 	shapes []shape
 	runs   []run
 	stated []statement // every S## token, a marker's included, and "Season N", in order
+	toks   []token
+	half   bool // a number that goes on as a half
 }
 
 // shape is one marker-shaped token: an S##E## marker or a cross token.
@@ -89,6 +91,7 @@ type run struct {
 	nums   []string
 	at     int
 	form   form
+	extra  bool // a number that counts specials ("OVA - 01")
 	alone  bool // a byDash number with no more words behind it ("- 01 [", not "- 100 Years")
 }
 
@@ -195,8 +198,8 @@ func tokenize(name string) []token {
 // tag's digits ("x264-E02", "H.264-E05", "5.1-E02") start no range and the E##
 // after them is a number of its own.
 func read(name string) reading {
-	var r reading
 	toks := tokenize(name)
+	r := reading{toks: toks}
 	open := false // the previous token added or extended a run
 	rangeAt := -1 // the token right after a season statement of its own
 	for k := 0; k < len(toks); k++ {
@@ -232,6 +235,10 @@ func read(name string) reading {
 // token after it, where bare digits may open a range (-1 otherwise).
 func (r *reading) readSeason(toks []token, k int) (last, anchor int) {
 	t := toks[k]
+	if len(t.text) == 5 && t.text[1] == '0' {
+		r.readGlued(t)
+		return k, -1
+	}
 	r.stated = append(r.stated, statement{digits: t.text[1:], at: t.at, end: t.at + len(t.text)})
 	if k+1 == len(toks) || !joinsMarker(toks[k+1].before) {
 		return k, k + 1
@@ -245,8 +252,25 @@ func (r *reading) readSeason(toks []token, k int) (last, anchor int) {
 	return k + 1, -1
 }
 
-// readSeasonWord records a "Season N" as readSeason does an S##.
+// readGlued records a mark without its E: S0107 is S01E07.
+func (r *reading) readGlued(t token) {
+	season, number := t.text[1:3], t.text[3:]
+	r.shapes = append(r.shapes, shape{season: season, at: t.at})
+	r.stated = append(r.stated, statement{digits: season, at: t.at, end: t.at + 3})
+	r.runs = append(r.runs, run{nums: []string{number}, season: season, at: t.at + 3, form: byMarker})
+}
+
+// readSeasonWord records a "Season N" as readSeason does an S##, or an "Nth
+// Season", behind which a number is an episode.
 func (r *reading) readSeasonWord(toks []token, k int) (last, anchor int) {
+	if k > 0 && len(toks[k].text) == len("season") {
+		if digits, ok := ordinal(toks[k-1].text); ok {
+			if digits != "" {
+				r.stated = append(r.stated, statement{digits: digits, at: toks[k-1].at, end: toks[k].at + len(toks[k].text), word: true})
+			}
+			return k, k + 1
+		}
+	}
 	digits, at, used := wordNumber(toks, k, len("season"))
 	if digits == "" {
 		return k, -1
@@ -277,6 +301,7 @@ func (r *reading) readNumber(toks []token, k int, lower string, anchored bool) i
 	t := toks[k]
 	if nums := eNumbers(t.text); nums != nil {
 		if isHalf(toks, k) {
+			r.half = true
 			return k + 1
 		}
 		r.runs = append(r.runs, run{nums: nums, at: t.at, form: byE})
@@ -286,6 +311,7 @@ func (r *reading) readNumber(toks []token, k int, lower string, anchored bool) i
 		if strings.HasPrefix(lower, word) {
 			if digits, at, used := wordNumber(toks, k, len(word)); digits != "" {
 				if isHalf(toks, k+used) {
+					r.half = true
 					return k + used + 1
 				}
 				r.runs = append(r.runs, run{nums: []string{digits}, at: at, form: byWord})
@@ -304,12 +330,13 @@ func (r *reading) readNumber(toks []token, k int, lower string, anchored bool) i
 // and it skips them whole. It returns the last token it read.
 func (r *reading) readDigits(toks []token, k int, anchored bool) int {
 	t := toks[k]
-	digits, ok := number(t.text)
-	if !ok || len(digits) > maxDigits || k > 0 && isTheme(toks[k-1].text) {
+	digits, ok := bareNumber(toks, k)
+	if !ok {
 		return k
 	}
 	switch {
 	case isHalf(toks, k):
+		r.half = true
 		return k + 1
 	case !t.inside && strings.HasSuffix(t.before, " - "):
 		return r.readDashed(toks, k, digits)
@@ -322,15 +349,22 @@ func (r *reading) readDigits(toks []token, k int, anchored bool) int {
 			k++
 		}
 	case !t.inside && standsSpaced(toks, k):
-		r.runs = append(r.runs, run{nums: []string{digits}, at: t.at, form: bySpace})
+		r.runs = append(r.runs, run{nums: []string{digits}, at: t.at, form: bySpace, extra: k > 0 && extraWord(toks, k-1) == ExtraSpecial})
 	}
 	return k
+}
+
+// bareNumber reads token k as digits short enough for an episode; the number of an
+// opening or ending counts those.
+func bareNumber(toks []token, k int) (digits string, ok bool) {
+	digits, ok = number(toks[k].text)
+	return digits, ok && len(digits) <= maxDigits && (k == 0 || extraWord(toks, k-1) != ExtraTheme)
 }
 
 // readDashed records the number digits behind a " - ", with the last one of a range
 // written the same way, and returns the last token it read.
 func (r *reading) readDashed(toks []token, k int, digits string) int {
-	u := run{nums: []string{digits}, at: toks[k].at, form: byDash, alone: standsAlone(toks, k)}
+	u := run{nums: []string{digits}, at: toks[k].at, form: byDash, alone: standsAlone(toks, k), extra: k > 0 && extraWord(toks, k-1) == ExtraSpecial}
 	last, isRange := dashedLast(toks, k)
 	if isRange {
 		u.nums = append(u.nums, last)
@@ -340,19 +374,13 @@ func (r *reading) readDashed(toks []token, k int, digits string) int {
 	return k
 }
 
-// isTheme reports the word for an opening or an ending: the number behind it
-// ("NCED 10", "ED - 2") counts those, not episodes.
-func isTheme(word string) bool {
-	switch word {
-	case "OP", "ED", "NCOP", "NCED":
-		return true
-	}
-	return strings.EqualFold(word, "opening") || strings.EqualFold(word, "ending")
-}
-
-// isHalf reports whether the number of token k goes on as a half ("12.5").
+// isHalf reports whether the number of token k goes on as a half ("12.5", "05.75").
 func isHalf(toks []token, k int) bool {
-	return k+1 < len(toks) && toks[k].after == "." && len(toks[k+1].text) == 1 && isDigit(toks[k+1].text[0])
+	if k+1 >= len(toks) || toks[k].after != "." {
+		return false
+	}
+	digits, ok := number(toks[k+1].text)
+	return ok && len(digits) <= 2
 }
 
 // dashedLast is the number that a " - " parts from the one of token k and that
@@ -431,7 +459,7 @@ func (r *reading) extend(t token) bool {
 			nums = []string{digits}
 		}
 	}
-	if nums == nil || !joinsRange(t.before, e, t.inside) {
+	if len(nums) == 0 || !joinsRange(t.before, e, t.inside) && !joinsNext(t.before, u.nums[len(u.nums)-1], nums[0]) {
 		return false
 	}
 	u.nums = append(u.nums, nums...)
@@ -476,6 +504,17 @@ func joinsRange(sep string, beforeE, inside bool) bool {
 	return sep == "-" || j == "~" || inside && j == "-" || beforeE && sep == "."
 }
 
+// joinsNext reports whether sep is a "+" or "&" between a number and the next one
+// ("10+11"): two episodes in one file.
+func joinsNext(sep, number, next string) bool {
+	if j := strings.Trim(sep, " "); j != "+" && j != "&" {
+		return false
+	}
+	a, err := strconv.Atoi(number)
+	b, nextErr := strconv.Atoi(next)
+	return err == nil && nextErr == nil && b == a+1
+}
+
 // joinsNumber reports whether t is a number a range joiner parts from the
 // token before it.
 func joinsNumber(t token) bool {
@@ -500,14 +539,14 @@ func crc(s string) bool {
 // cross returns the episode digits of a whole ##x## token, or "". The episode
 // half needs two or three digits, as real notation pads ("01x08") while an
 // aspect ratio does not ("4x3", "16x9"); a resolution ("1920x1080") is too wide
-// for either half.
+// for either half, and "0x539" is a hexadecimal number.
 func cross(s string) string {
 	x := digitEnd(s, 0)
 	if x == 0 || x > 2 || x == len(s) || s[x]|0x20 != 'x' {
 		return ""
 	}
 	end := digitEnd(s, x+1)
-	if end != len(s) || end-x-1 < 2 || end-x-1 > 3 {
+	if end != len(s) || end-x-1 < 2 || end-x-1 > 3 || s[0] == '0' && x == 1 && end-x-1 == 3 {
 		return ""
 	}
 	return s[x+1:]
@@ -520,7 +559,7 @@ func eNumbers(s string) []string {
 	i := 0
 	for i < len(s) && s[i]|0x20 == 'e' {
 		end := digitEnd(s, i+1)
-		if end == i+1 {
+		if end == i+1 || end > i+1+maxLettered {
 			return nil
 		}
 		nums = append(nums, s[i+1:end])

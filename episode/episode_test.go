@@ -9,7 +9,7 @@ import (
 )
 
 // text writes what r states: "S1E1-12" for each of Episodes, then "abs 26",
-// "bare", "lead 6", "season 2", "pack", "creditless" and "complete".
+// "bare", "lead 6", "season 2", "pack", the extra and "complete".
 func text(r episode.Reading) string {
 	var out []string
 	numbers := func(first, last int) string {
@@ -32,7 +32,7 @@ func text(r episode.Reading) string {
 		{fmt.Sprint("lead ", r.Leading), r.HasLeading},
 		{fmt.Sprint("season ", r.Season), r.HasSeason && len(r.Episodes) == 0},
 		{"pack", r.Pack},
-		{"creditless", r.Creditless},
+		{r.Extra.String(), r.Extra != 0},
 		{"complete", r.Complete},
 	} {
 		if f.set {
@@ -72,14 +72,18 @@ func TestRead(t *testing.T) {
 		// An episode behind a season.
 		{"[Grp] Show S2 - 05 [1080p]", "S2E5"},
 		{"[Grp] Show S2 - 05v2 (1080p)", "S2E5"},
-		{"[Grp] Show 2nd Season - 05 [1080p]", "abs 5"},
+		{"[Grp] Show 2nd Season - 05 [1080p]", "S2E5"},
+		{"[Grp] Show Second Season - 05 [1080p]", "S2E5"},
+		{"[Grp] Show 2nd Season 36 [1080p]", "abs 36, bare, season 2"},
+		{"[Grp] Show Final Season - 05 [1080p]", "abs 5"},
 		{"Show Season 2 - 05", "S2E5"},
 		{"Show.Season.1.Episode.2.1080p", "S1E2"},
 		{"Show (Season 1, episodes 1-5) (2022)", "S1E1-5"},
 		{"[Grp] Show S2 [01-12] [1080p]", "S2E1-12"},
 		{"[Grp] Show S2 [01 ~ 12] [1080p]", "S2E1-12"},
 		{"Show S2 01-12", "S2E1-12"},
-		{"[BD Menu 01] Show - Season 02 [2022-2023]", "season 2, pack"},
+		{"[BD Menu 01] Show - Season 02 [2022-2023]", "season 2, clip"},
+		{"Show - Season 02 [2022-2023]", "season 2, pack"},
 
 		// A season alone.
 		{"Show.S02.1080p.BluRay.x264-GRP", "season 2, pack"},
@@ -116,7 +120,9 @@ func TestRead(t *testing.T) {
 
 		// No number: a half, a year, a tag, an opening.
 		{"Show - 12.5 [1080p]", ""},
-		{"[Grp] Show S2 - 06.5 [1080p]", "season 2, pack"},
+		{"[Grp] Show S2 - 06.5 [1080p]", "season 2"},
+		{"[Grp] Show 2nd Season 36.5 [1080p]", "season 2"},
+		{"[Grp] Show - 05.75 OVA [1080p]", "special"},
 		{"Show - Episode 22.5 - Tip Off", ""},
 		{"Kizumonogatari 2016 1080p [G]", ""},
 		{"Show 2014-06-02 720p", ""},
@@ -128,14 +134,52 @@ func TestRead(t *testing.T) {
 		{"Movie Vol.1-6", ""},
 		{"Movie DTS5.1", ""},
 		{"Movie - 99999 [1080p]", ""},
-		{"[Grp] Show NCED 01 (1080p)", "creditless"},
-		{"[Grp] Show - NC OP (1080p)", "creditless"},
-		{"[Grp] Show Creditless ED - 03 [1080p]", "creditless"},
-		{"[Grp] Show Clean Opening [1080p]", "creditless"},
-		{"[Grp] ED - 2 [BD]", ""},
-		{"Opening 07", ""},
+		{"[Grp] Show NCED 01 (1080p)", "theme"},
+		{"[Grp] Show - NC OP (1080p)", "theme"},
+		{"[Grp] Show Creditless ED - 03 [1080p]", "theme"},
+		{"[Grp] Show Clean Opening [1080p]", "theme"},
+		{"[Grp] ED - 2 [BD]", "theme"},
+		{"Opening 07", "theme"},
 		{"[Grp] Show [ED142E86]", ""},
 		{"", ""},
+
+		// Two episodes in one file, and a mark without its E.
+		{"[aro] Hourou Musuko - 10+11 [BD 1080p HEVC FLAC]", "abs 10-11"},
+		{"[Kagura] Urusei Yatsura - 001&002 [BDRip 1280x960]", "abs 1-2"},
+		{"Show S01E01+E02 1080p", "S1E1-2"},
+		{"Show - 01+07 [1080p]", "abs 1"},
+		{"[Crow] Futatsu no Spica - S0107 [DVD 848x480]", "S1E7"},
+		{"SANDA.S0101.1080p.Blu-ray", "S1E1"},
+		{"[0x539] One Punch Man - OAD v2 (DVD 480p x264 AC3)", "special"},
+		{"GT_OP_16mm_CAL_E100618_1080p", ""},
+
+		// Extras.
+		{"[KH] Baka and Test S1 - SP - 01", "season 1, special"},
+		{"[sam] One Punch Man S2 - OVA - 01 [BD 1080p FLAC]", "season 2, special"},
+		{"[Grp] Show Season 2 Specials - 1 (BD 1080p)", "season 2, special"},
+		{"[Okay-Subs] Assassination Classroom S1 - OVA", "season 1, special"},
+		{"Show.S02.EXTRAS.1080p.BluRay.x264-GRP", "season 2, special"},
+		{"[Grp] Show OVA - 01 [1080p]", "abs 1, special"},
+		{"[Grp] Show S01 + OVA [BD 1080p]", "season 1, pack"},
+		{"[Grp] Show S01+SP [BD 1080p]", "season 1, pack"},
+		{"Show.S01.Special.Edition.1080p", "season 1, pack"},
+		{"[Grp] Special A - 05 [1080p]", "abs 5"},
+		{"Show S01E05 The Special One", "S1E5"},
+		{"Show.S01E07.Opening.Up.1080p", "S1E7"},
+		{"[FFF] Dog Days S3 - ED01 [BD]", "season 3, theme"},
+		{"Welcome.to.Demon.School.Iruma-kun.S02.Ending.1080p", "season 2, theme"},
+		{"[ReDone] To Heart ~Remember My Memories~ Clean ED Episode 13 (DVD)", "abs 13, theme"},
+		{"Textless Ep01 Opening", "abs 1, theme"},
+		{"Episode 16 Ending (Credited)", "abs 16, theme"},
+		{"My Unique Skill Makes Me OP Even at Level 1 S01E02", "S1E2"},
+		{"[Flugel] Kaguya-sama wa Kokurasetai - S03 - PV", "season 3, clip"},
+		{"Arknights.S02.Fleeting.Wish.Music.Video.1080p", "season 2, clip"},
+		{"Trailer Park Boys S01 1080p", "season 1, pack"},
+		{"[Grp] Show - OVA - NCED [1080p]", "theme"},
+		{"nced2", "theme"},
+		{"[Grp] Show 21v2 (BD 1080p) [ED38807C]", "abs 21, bare"},
+		{"[HorribleSubs] Special 7 - Special Crime Investigation Unit - 12 [1080p]", "abs 12"},
+		{"[KH] Infinite Stratos - Special 01 (DVD)", "abs 1, bare, special"},
 
 		// A number at the start, and a word for a whole release.
 		{"6 - A Golden Crown", "lead 6"},
