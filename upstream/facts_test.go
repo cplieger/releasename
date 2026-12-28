@@ -14,11 +14,6 @@ import (
 	"github.com/cplieger/releasename/internal/table"
 )
 
-var allHeights = []releasename.Resolution{
-	releasename.R360p, releasename.R480p, releasename.R540p, releasename.R576p, releasename.R720p,
-	releasename.R960p, releasename.R1080p, releasename.R1440p, releasename.R2160p,
-}
-
 // facts is the part of a Parsed that the resolution, revision, codec, remux
 // and source steps set.
 type facts struct {

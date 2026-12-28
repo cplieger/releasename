@@ -62,10 +62,11 @@ const (
 	CutFanEdit
 )
 
-// Resolution is the height in lines a name states; zero is none stated.
+// Resolution is the height in lines a name states; zero is none stated. A
+// picture size states the height of the full picture it is cut from.
 type Resolution uint16
 
-// The heights the imported resolution patterns spell.
+// The heights a name can state.
 const (
 	R360p  Resolution = 360
 	R480p  Resolution = 480
@@ -122,8 +123,9 @@ type Parsed struct {
 	// Source is the name's source; upstream.Parse states which label wins when
 	// the name carries several.
 	Source Source
-	// Resolution is the height the name spells: a height the source, the
-	// codec or the file extension would imply is never read.
+	// Resolution is the height the name spells or its picture size stands for:
+	// a height the source, the codec or the file extension would imply is never
+	// read.
 	Resolution Resolution
 	// Cut is the cut tokens of every edition label in the name.
 	Cut Cut

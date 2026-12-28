@@ -50,7 +50,8 @@ Pass `releasename.Movie` to read a name with Radarr's patterns. If you hold a pa
 
 - `upstream.Parse` reads a name with Sonarr's patterns for `releasename.Episode` and with Radarr's for `releasename.Movie`. The cut is always read with Radarr's, since Sonarr has no pattern for it, and a streaming service that TRaSH-Guides describes for only one of the two is read for both. It returns a `releasename.Parsed`. It never fails: a name nothing matched gives the zero `Parsed`. It reads at most `releasename.MaxNameLen` bytes of a name.
 - `releasename.Parsed` holds the source, release group, streaming service, cut, resolution, revision tokens, codec families and remux token.
-- `Parsed.Resolution` is the height the name spells. Beside the upstream spellings, `upstream` reads `BD720p`, a bare `bd720`, `bd1080` or `bd2160`, `640x480p` and `3840x2160p`.
+- `Parsed.Resolution` is the height the name states, as a word or as a picture size. A cropped size stands for the full picture, by the limits Sonarr and Radarr use for a measured one: `1920x816` is 1080p and `1280x540` is 720p. A size no wider than 16:9 keeps its own height where names also spell that height, so `1280x960` is 960p. A written height such as `1080p` wins over a cropped size.
+- `upstream` also reads spellings that Sonarr or Radarr does not: `BD720p`, a bare `bd1080`, a disc with its region or country such as `R2DVD` or `JPBD`, a `WEB` that ends a bracket such as `(1080p WEB)`, and `[BDRemux]`. A `[Web Preview]` states no source here: `WEB` in capitals always marks a stream, `Web` only beside a fact, such as a height, a codec, a sound format or a service. Sonarr and Radarr read it as WEB-DL.
 
 The full reference is on pkg.go.dev, for the [parser](https://pkg.go.dev/github.com/cplieger/releasename/upstream) and the [types](https://pkg.go.dev/github.com/cplieger/releasename).
 

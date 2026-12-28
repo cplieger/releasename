@@ -27,8 +27,9 @@ import (
 // Kind reads as nothing. It reads at most releasename.MaxNameLen bytes of the
 // name as given: a caller holding a path passes its base name. The source is a
 // raw HD token's, else the source pattern's last label, else, in order, BluRay
-// for a BD or UHD remux, the anime patterns, a "bluray" resolution token and
-// the other source pattern's first label.
+// for a BD or UHD remux, upstream's anime Blu-ray pattern, a WEB in a
+// bracket, a "bluray" resolution token, the other source pattern's first label
+// and this package's own spellings.
 func Parse(name string, k releasename.Kind) releasename.Parsed {
 	var t *kindTables
 	switch k {
@@ -47,7 +48,7 @@ func Parse(name string, k releasename.Kind) releasename.Parsed {
 	group, at := t.group(name)
 	p := releasename.Parsed{
 		Source: t.source(spaced), Group: group, Resolution: t.resolution(spaced),
-		Revision: t.revision(spaced, name), Codec: t.codec(spaced), Remux: t.remux.MatchString(spaced),
+		Revision: t.revision(spaced, name), Codec: t.codec(spaced), Remux: t.remux.MatchString(spaced) || bracketRemux.MatchString(spaced),
 	}
 	for _, e := range tables().editions(spaced, at.in(kept)) {
 		p.Cut |= table.CutOf(e)
@@ -297,7 +298,7 @@ func (t *kindTables) source(s string) releasename.Source {
 		return releasename.BluRay
 	case t.animeBluray.MatchString(s):
 		return releasename.BluRay
-	case t.animeWebDL.MatchString(s):
+	case t.webTag(s):
 		return releasename.WebDL
 	}
 	lower := strings.ToLower(s)
@@ -309,7 +310,7 @@ func (t *kindTables) source(s string) releasename.Source {
 	if m := t.sourceOther.Find(s, 0); m != nil {
 		return groupSource(m, t.otherAt)
 	}
-	return releasename.SourceUnknown
+	return ownSource(s)
 }
 
 // groupSource is the Source of the first group of m that took part and
@@ -479,12 +480,12 @@ var (
 		"R360p": releasename.R360p, "R480p": releasename.R480p, "R540p": releasename.R540p, "R576p": releasename.R576p,
 		"R720p": releasename.R720p, "R1080p": releasename.R1080p, "R2160p": releasename.R2160p,
 	}
-	spelled      = map[string]releasename.Resolution{"960p": releasename.R960p, "1440p": releasename.R1440p}
-	animeHeights = []releasename.Resolution{releasename.R480p, releasename.R1080p, releasename.R2160p, releasename.R720p}
-	dimensions   = []struct {
-		text string
-		h    releasename.Resolution
-	}{{"848x480", releasename.R480p}, {"640x480", releasename.R480p}, {"1280x720", releasename.R720p}, {"1920x1080", releasename.R1080p}, {"3840x2160", releasename.R2160p}}
+	spelled    = map[string]releasename.Resolution{"960p": releasename.R960p, "1440p": releasename.R1440p}
+	allHeights = []releasename.Resolution{
+		releasename.R360p, releasename.R480p, releasename.R540p, releasename.R576p, releasename.R720p,
+		releasename.R960p, releasename.R1080p, releasename.R1440p, releasename.R2160p,
+	}
+	animeHeights  = []releasename.Resolution{releasename.R480p, releasename.R1080p, releasename.R2160p, releasename.R720p}
 	blurayHeights = []releasename.Resolution{releasename.R720p, releasename.R1080p, releasename.R2160p}
 )
 
@@ -528,17 +529,12 @@ func (t *kindTables) spelledHeight(s string) releasename.Resolution {
 			}
 		}
 	}
-	for _, d := range dimensions {
-		if spells(lower, d.text, true, unicode.IsDigit) {
-			return d.h
-		}
-	}
 	for _, h := range blurayHeights {
 		if spells(lower, "bluray"+strconv.Itoa(int(h))+"p", false, unicode.IsDigit) {
 			return h
 		}
 	}
-	return 0
+	return sizeHeight(s)
 }
 
 func spells(s, tok string, p bool, joins func(rune) bool) bool {
