@@ -517,6 +517,9 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	}
 	switch {
 	case prevErr != nil && curErr != nil:
+		if r.ported != "" {
+			r.sections = []string{"The file is at neither commit: the manifest names a wrong path."}
+		}
 		return r, nil
 	case curErr != nil:
 		r.sections = []string{"The file is gone at " + codeSpan(to[:7]) + ": removed or moved."}

@@ -534,6 +534,14 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 			t.Errorf("got %v", got)
 		}
 	})
+	t.Run("a ported file that is nowhere is reported", func(t *testing.T) {
+		u := newWatchUpstream()
+		delete(u.files, sonarrRp+"@"+recordedP+"/"+portedPath)
+		u.atHead(sonarrRp, portedPath, "")
+		if got := runNotices(t, u); len(got) != 1 || !strings.Contains(got[0].Body, "the manifest names a wrong path") {
+			t.Errorf("got %v", got)
+		}
+	})
 	t.Run("a removed file is reported", func(t *testing.T) {
 		u := newWatchUpstream()
 		u.atHead(sonarrRp, parserPath, "")
