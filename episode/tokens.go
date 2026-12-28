@@ -166,12 +166,8 @@ type token struct {
 
 // end is the offset just past t without its version ("05v2").
 func (t token) end() int {
-	i := len(t.text)
-	for i > 0 && isDigit(t.text[i-1]) {
-		i--
-	}
-	if i > 1 && version(t.text[i-1:]) && isDigit(t.text[i-2]) {
-		return t.at + i - 1
+	if i := strings.LastIndexAny(t.text, "vV"); i > 0 && isDigit(t.text[i-1]) && version(t.text[i:]) {
+		return t.at + i
 	}
 	return t.at + len(t.text)
 }
@@ -618,7 +614,10 @@ func (r *reading) extend(t token) bool {
 	}
 	last := u.nums[len(u.nums)-1]
 	if joinsRange(t.before, e || u.plural, t.inside) || joinsNext(t.before, last, nums[0], e) {
-		u.nums, u.wide, u.mark.To = append(u.nums, nums[0]), e, t.end()
+		u.nums, u.wide = append(u.nums, nums[0]), e
+		if _, _, isRange := u.span(); isRange || e {
+			u.mark.To = t.end() // "S01E05-2019" ends at its episode
+		}
 		if rest := nums[1:]; len(rest) > 0 {
 			r.addRuns(rest, run{season: u.season, mark: t.to(t), form: u.form})
 		}

@@ -23,10 +23,10 @@ type Reading struct {
 	// the name.
 	Episodes []Span
 	// Marks is where the name states its seasons and episodes, in order and apart
-	// from each other: "S01E05", "Season 2", the "05" of " - 05". One that this
-	// Reading does not hold is there too: a half ("S01E21.5"), a further season. The
-	// title is in what stands before the first one. Where Bare is set, the last one can
-	// be the title's own last word. A Leading number has none.
+	// from each other: "S01E05", "Season 2", the "05" of " - 05". The whole "S01E21.5"
+	// and the "S03" of "S01-S03" are there too; of any other number that this Reading
+	// does not hold, Leading included, there is none. The title is in what stands before
+	// the first one. Where Bare is set, the one of Absolute can be the title's own number.
 	Marks []Mark
 	// Absolute is the episode or range the name states apart from a season, when
 	// HasAbsolute. A name with one of Episodes has none. Where HasSeason is set too
