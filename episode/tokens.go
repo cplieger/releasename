@@ -73,11 +73,11 @@ type form uint8
 const (
 	byMarker  form = iota + 1 // an S##E## or ##x## marker's episode
 	byE                       // E05
-	byWord                    // EP05, Ep 05, Episode 5
+	byWord                    // EP05, Ep 05, Episode 5, [第05话]
 	byDash                    // " - 05"
 	bySpace                   // " 05 "
 	byRange                   // "S2 01-12", "[01 ~ 12]": bare digits opening a range
-	byBracket                 // "[05]", "[第05话]": nothing beside the number
+	byBracket                 // "[05]": nothing beside the number
 )
 
 // lettered reports whether f writes a letter before its number, which then
@@ -555,7 +555,7 @@ func bracketForm(toks []token, k int) (f form, ok bool) {
 	if open < 0 {
 		return 0, false
 	}
-	if after == " " && k+1 < len(toks) && (strings.EqualFold(toks[k+1].text, "END") || strings.EqualFold(toks[k+1].text, "Fin")) {
+	if strings.Trim(after, " 话話集回") == "" && k+1 < len(toks) && (strings.EqualFold(toks[k+1].text, "END") || strings.EqualFold(toks[k+1].text, "Fin")) {
 		after = toks[k+1].after
 	}
 	shut := strings.IndexAny(after, "]】")

@@ -4,7 +4,8 @@
 //
 //   - S##E##, S## E## and ##x##, with a range such as S01E01-E12;
 //   - S##, Season N, and an episode after them (S2 - 05, S2 01-12);
-//   - with no season, " - 05", E05, EP05, Episode 5 and a spaced 05.
+//   - with no season, " - 05", E05, EP05, Episode 5, [第05话], a 05 alone in a bracket
+//     and a spaced 05.
 //
 // It never guesses from a year, a resolution, a bit depth, a checksum or an aspect
 // ratio, and it decides nothing: each program draws its own conclusion.
@@ -306,7 +307,8 @@ func (r *reading) rank(u *run) (rank int, ok bool) {
 	// Before the season such a number is the title's ("Show 99 - S01").
 	ok = len(r.stated) == 0 || r.afterSeason(u)
 	if u.form == byBracket {
-		return enclosed, ok
+		// Beside a range the bracket is the title's ("[86][01-12]").
+		return enclosed, ok && !slices.ContainsFunc(r.runs, func(o run) bool { return o.form == byRange })
 	}
 	return spacedNumber, ok
 }
