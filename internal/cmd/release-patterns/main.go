@@ -32,7 +32,7 @@ import (
 	"unicode"
 
 	"github.com/cplieger/forgeapi/v3"
-	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/core/filesafe"
 )
 
 // The files the tool reads and writes, by slash path under -root.
