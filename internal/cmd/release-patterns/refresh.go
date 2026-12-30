@@ -284,7 +284,7 @@ func propose(m *manifest, from, to map[string]string, share string, changed []ch
 	case moved:
 		p.title = "test: update the upstream release-name test cases"
 	default:
-		p.title = "chore: record the upstream commits the release-name notices were read at"
+		p.title = "chore: record the upstream commits the notices were read at"
 	}
 	p.body = prBody(m, from, to, share, p.changes, moved, retired)
 	return p

@@ -365,7 +365,7 @@ func TestRefreshProposesTheCommitsWhenNoticesAreListed(t *testing.T) {
 		}
 	})
 	t.Run("a chore title and a body saying the merge closes the notices", func(t *testing.T) {
-		if got := readText(t, filepath.Join(out, "title")); got != "chore: record the upstream commits the release-name notices were read at\n" {
+		if got := readText(t, filepath.Join(out, "title")); got != "chore: record the upstream commits the notices were read at\n" {
 			t.Errorf("title %q", got)
 		}
 		body := readText(t, filepath.Join(out, "body.md"))
