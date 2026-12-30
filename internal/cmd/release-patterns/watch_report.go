@@ -23,7 +23,7 @@ type report struct {
 	why      string
 	footer   string
 	sections []string
-	ported   string // the Go names written by hand from the file, or none
+	ported   string // the line on the Go names that go with the file, or none
 }
 
 func (r *report) empty() bool { return len(r.sections) == 0 }
@@ -42,7 +42,7 @@ func (r *report) body() string {
 		head.WriteString("- File: " + r.file + "\n")
 	}
 	if r.ported != "" {
-		head.WriteString("- Ported by hand to: " + r.ported + "\n")
+		head.WriteString("- " + r.ported + "\n")
 	}
 	if r.why != "" {
 		head.WriteString("- Why it is watched: " + r.why + "\n")
@@ -506,7 +506,10 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 		footer: "The watch leaves out comments and blank lines. A changed indentation still shows. " + listedUntil,
 	}
 	if p := w.m.port(arr, k.name); p != nil {
-		r.ported = codeSpan(p.Go)
+		r.ported = "Ported by hand to: " + codeSpan(p.Go)
+		if p.Own {
+			r.ported = "Read by rules of our own in: " + codeSpan(p.Go)
+		}
 		r.footer = "The watch leaves out comments and blank lines. A changed indentation still shows. This issue closes once the Go code was looked at and the file's commit in `patterns.manifest.json` is moved past this change."
 	}
 	prev, prevErr := w.up.file(ctx, w.repos[arr], from, k.name)

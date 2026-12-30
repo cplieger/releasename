@@ -535,6 +535,17 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 			t.Errorf("got %v", got)
 		}
 	})
+	t.Run("a file read by rules of our own is watched whole", func(t *testing.T) {
+		u, manifest := newWatchUpstream(), watchManifest(radarrCF)
+		row := manifest["watch"].(map[string]any)["ports"].([]any)[0].(map[string]any)
+		row["go"], row["own"] = "episode/episode.go: Read", true
+		u.atHead(sonarrRp, portedPath, strings.Replace(watchPorted, "3200", "3000", 1))
+		got, err := tryNotices(t, u, manifest)
+		if err != nil || len(got) != 1 || strings.Contains(got[0].Body, "Ported") ||
+			!strings.Contains(got[0].Body, "- Read by rules of our own in: `episode/episode.go: Read`\n") {
+			t.Errorf("got %v, %v", got, err)
+		}
+	})
 	t.Run("a change of a ported file outlives the refresh that records it", func(t *testing.T) {
 		u := newWatchUpstream()
 		changed := strings.Replace(watchPorted, "3200", "3000", 1)

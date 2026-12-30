@@ -210,8 +210,9 @@ func TestModuleFilesFollowTheRoot(t *testing.T) {
 }
 
 // TestPortsAreTheNoticesFiles: the watch covers exactly the C# files that the
-// notices name as ported into parse.go or own.go. Radarr's section names only
-// what it has beside Sonarr's.
+// notices name as ported into parse.go or own.go, and beside them files no code
+// came from, which our own packages answer. Radarr's section names only what it
+// has beside Sonarr's.
 func TestPortsAreTheNoticesFiles(t *testing.T) {
 	b, err := os.ReadFile("../../../upstream/THIRD_PARTY_NOTICES.md")
 	if err != nil {
@@ -236,7 +237,12 @@ func TestPortsAreTheNoticesFiles(t *testing.T) {
 	maps.Copy(radarr, sonarr)
 	got := map[string]map[string]bool{"sonarr": {}, "radarr": {}}
 	for _, p := range m.Watch.Ports {
-		got[p.Upstream][path.Base(p.Path)] = true
+		if p.Own == strings.HasPrefix(p.Go, "upstream/") {
+			t.Errorf("%s %s: own is %t for %s", p.Upstream, p.Path, p.Own, p.Go)
+		}
+		if !p.Own {
+			got[p.Upstream][path.Base(p.Path)] = true
+		}
 	}
 	if want := map[string]map[string]bool{"sonarr": sonarr, "radarr": radarr}; len(sonarr) < 5 || !reflect.DeepEqual(got, want) {
 		t.Errorf("the watch covers %v, the notices name %v", got, want)

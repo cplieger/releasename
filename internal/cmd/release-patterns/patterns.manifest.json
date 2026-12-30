@@ -2477,6 +2477,7 @@
       { "upstream": "sonarr", "path": "src/NzbDrone.Core/CustomFormats/SpecificationMatchesGroup.cs", "go": "upstream/parse.go: holds", "commit": "03f822c78293981e6e1459fbce59d11476b2107f" },
       { "upstream": "sonarr", "path": "src/NzbDrone.Core/MediaFiles/EpisodeImport/Aggregation/Aggregators/Augmenters/Quality/AugmentQualityFromMediaInfo.cs", "go": "upstream/own.go: frameHeight", "commit": "03f822c78293981e6e1459fbce59d11476b2107f" },
       { "upstream": "sonarr", "path": "src/NzbDrone.Core/MediaFiles/FileExtensions.cs", "go": "upstream/parse.go: removeExtension", "commit": "03f822c78293981e6e1459fbce59d11476b2107f" },
+      { "upstream": "sonarr", "path": "src/NzbDrone.Core/Parser/Parser.cs", "go": "episode/episode.go: Read", "commit": "47a64489a6ae17e73057a2b7b5fb7970b8b16323", "own": true },
       { "upstream": "sonarr", "path": "src/NzbDrone.Core/Parser/QualityParser.cs", "go": "upstream/parse.go: source, resolution, revision", "commit": "03f822c78293981e6e1459fbce59d11476b2107f" },
       { "upstream": "sonarr", "path": "src/NzbDrone.Core/Parser/ReleaseGroupParser.cs", "go": "upstream/parse.go: group; upstream/overrides.go", "commit": "03f822c78293981e6e1459fbce59d11476b2107f" },
       { "upstream": "radarr", "path": "src/NzbDrone.Core/CustomFormats/CustomFormatCalculationService.cs", "go": "upstream/parse.go: holds", "commit": "33b361f3b2dffe73535387a6798c43c20e48147e" },
