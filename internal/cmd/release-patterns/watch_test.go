@@ -531,19 +531,8 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		u.atHead(sonarrRp, portedPath, strings.Replace(watchPorted, "3200", "3000", 1))
 		got := runNotices(t, u)
 		if len(got) != 1 || got[0].ID != "sonarr-logic-size-cs" ||
-			!strings.Contains(got[0].Body, "- Ported by hand to: `own.go: limits`\n") || !strings.Contains(got[0].Body, "+     int Limit = 3000;") {
+			!strings.Contains(got[0].Body, "- Go code to compare: `own.go: limits`\n") || !strings.Contains(got[0].Body, "+     int Limit = 3000;") {
 			t.Errorf("got %v", got)
-		}
-	})
-	t.Run("a file read by rules of our own is watched whole", func(t *testing.T) {
-		u, manifest := newWatchUpstream(), watchManifest(radarrCF)
-		row := manifest["watch"].(map[string]any)["ports"].([]any)[0].(map[string]any)
-		row["go"], row["own"] = "episode/episode.go: Read", true
-		u.atHead(sonarrRp, portedPath, strings.Replace(watchPorted, "3200", "3000", 1))
-		got, err := tryNotices(t, u, manifest)
-		if err != nil || len(got) != 1 || strings.Contains(got[0].Body, "Ported") ||
-			!strings.Contains(got[0].Body, "- Read by rules of our own in: `episode/episode.go: Read`\n") {
-			t.Errorf("got %v, %v", got, err)
 		}
 	})
 	t.Run("a change of a ported file outlives the refresh that records it", func(t *testing.T) {
@@ -551,7 +540,7 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		changed := strings.Replace(watchPorted, "3200", "3000", 1)
 		u.put(sonarrRp, recordedP, portedPath, changed)
 		u.atHead(sonarrRp, portedPath, changed)
-		if got := runNotices(t, u); len(got) != 1 || got[0].From != portedAt || !strings.Contains(got[0].Body, "is moved past this change") {
+		if got := runNotices(t, u); len(got) != 1 || got[0].From != portedAt || !got[0].Stays || !strings.Contains(got[0].Body, "is moved past this change") {
 			t.Errorf("got %v", got)
 		}
 	})

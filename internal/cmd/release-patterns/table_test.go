@@ -9,6 +9,7 @@ import (
 	"path"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -210,9 +211,9 @@ func TestModuleFilesFollowTheRoot(t *testing.T) {
 }
 
 // TestPortsAreTheNoticesFiles: the watch covers exactly the C# files that the
-// notices name as ported into parse.go or own.go, and beside them files no code
-// came from, which our own packages answer. Radarr's section names only what it
-// has beside Sonarr's.
+// notices name as ported into parse.go or own.go, and Sonarr's two with the rules
+// for season and episode, which episode reads by rules of its own. Radarr's
+// section names only what it has beside Sonarr's.
 func TestPortsAreTheNoticesFiles(t *testing.T) {
 	b, err := os.ReadFile("../../../upstream/THIRD_PARTY_NOTICES.md")
 	if err != nil {
@@ -236,13 +237,16 @@ func TestPortsAreTheNoticesFiles(t *testing.T) {
 	sonarr, radarr := named("Sonarr"), named("Radarr")
 	maps.Copy(radarr, sonarr)
 	got := map[string]map[string]bool{"sonarr": {}, "radarr": {}}
+	var episode []string
 	for _, p := range m.Watch.Ports {
-		if p.Own == strings.HasPrefix(p.Go, "upstream/") {
-			t.Errorf("%s %s: own is %t for %s", p.Upstream, p.Path, p.Own, p.Go)
+		if strings.HasPrefix(p.Go, "episode/") {
+			episode = append(episode, p.Upstream+" "+path.Base(p.Path))
+			continue
 		}
-		if !p.Own {
-			got[p.Upstream][path.Base(p.Path)] = true
-		}
+		got[p.Upstream][path.Base(p.Path)] = true
+	}
+	if want := []string{"sonarr Parser.cs", "sonarr ParserCommon.cs"}; !slices.Equal(episode, want) {
+		t.Errorf("for season and episode the watch covers %v, want %v", episode, want)
 	}
 	if want := map[string]map[string]bool{"sonarr": sonarr, "radarr": radarr}; len(sonarr) < 5 || !reflect.DeepEqual(got, want) {
 		t.Errorf("the watch covers %v, the notices name %v", got, want)

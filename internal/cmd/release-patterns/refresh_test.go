@@ -725,6 +725,19 @@ func TestProposalCountsItsNotices(t *testing.T) {
 	}
 }
 
+// A notice that a merge does not close is no reason to propose the recorded commits.
+func TestProposalLeavesOutNoticesThatStay(t *testing.T) {
+	m := &manifest{Upstreams: map[string]upstreamDecl{"sonarr": {Repo: fixtureRepo, Branch: "develop"}}}
+	at := map[string]string{"sonarr": fixtureHead}
+	changed := []changedFile{{name: generated, data: []byte("x")}}
+	if p := propose(m, at, at, "", changed, []notice{{Stays: true}}); len(p.changes) != 0 || len(p.notices) != 1 {
+		t.Errorf("got %d changes and %d notices, want the notice alone", len(p.changes), len(p.notices))
+	}
+	if p := propose(m, at, at, "", changed, []notice{{Stays: true}, {}}); !strings.Contains(p.body, "\n1 notice lists") || len(p.notices) != 2 {
+		t.Errorf("got %d notices and body:\n%s\nwant both, and one that the merge closes", len(p.notices), p.body)
+	}
+}
+
 // docDirectives are the //go:generate lines of upstream's doc.go.
 func docDirectives(t *testing.T) []string {
 	t.Helper()

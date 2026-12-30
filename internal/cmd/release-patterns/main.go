@@ -162,26 +162,25 @@ type manifest struct {
 
 // watchDecl routes unimported TRaSH stems: one matching a class's stems
 // goes to that class's digest notice, any other is a candidate of its own.
-// Ports are the files with code that was rewritten in Go by hand, or that Go of our own
-// answers.
+// Ports are the files whose job Go code of ours does: by hand from the file, or by other
+// rules.
 type watchDecl struct {
 	Classes []classDecl `json:"classes"`
 	Ports   []portDecl  `json:"ports"`
 }
 
-// portDecl is one C# file with code that Go names hold, written by hand, such
-// as "upstream/parse.go: group". Commit is where the two were last compared by hand:
-// a line changed since then opens a notice, which stays until Commit is moved. With Own
-// no code came from the file: Go reads the same names by rules of its own.
+// portDecl is one C# file whose job Go does, such as "upstream/parse.go: group". Commit is
+// where the two were last compared by hand: a line changed since then opens a notice, which
+// stays until Commit is moved. Under upstream/ the Go code was written from the file, and
+// the notices name it; elsewhere it has rules of its own.
 type portDecl struct {
 	Upstream string `json:"upstream"`
 	Path     string `json:"path"`
 	Go       string `json:"go"`
 	Commit   string `json:"commit"`
-	Own      bool   `json:"own"`
 }
 
-// port is the row of a ported file, or nil.
+// port is the row of a file whose job Go does, or nil.
 func (m *manifest) port(upstream, file string) *portDecl {
 	for i := range m.Watch.Ports {
 		if p := &m.Watch.Ports[i]; p.Upstream == upstream && p.Path == file {

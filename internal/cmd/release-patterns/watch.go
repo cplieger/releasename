@@ -34,6 +34,7 @@ type notice struct {
 	From     string   `json:"from,omitempty"`
 	To       string   `json:"to,omitempty"`
 	Labels   []string `json:"labels"`
+	Stays    bool     `json:"-"` // it closes when a port's commit moves, not with a refresh
 }
 
 // The limits ci's scripts/community_data_refresh.py refuses a notices.json
@@ -93,8 +94,8 @@ func (w *watcher) addFormat(f *formatDecl) error {
 	return nil
 }
 
-// logicFile is a C# file the manifest imports symbols from or that code of ours
-// was ported from by hand; its code outside the imported symbols is watched.
+// logicFile is a C# file the manifest imports symbols from or whose job Go code of
+// ours does; its code outside the imported symbols is watched.
 type logicFile struct {
 	upstream, path string
 }
@@ -198,7 +199,8 @@ func (w *watcher) notices(ctx context.Context) ([]notice, error) {
 	seen := map[string]string{}
 	for _, k := range keys {
 		from, to := w.from[k.upstream], w.to[k.upstream]
-		if p := w.m.port(k.upstream, k.name); k.kind == keyLogic && p != nil {
+		p := w.m.port(k.upstream, k.name)
+		if p != nil {
 			from = p.Commit
 		}
 		r, err := w.report(ctx, k, from, to)
@@ -209,6 +211,7 @@ func (w *watcher) notices(ctx context.Context) ([]notice, error) {
 			continue
 		}
 		n := newNotice(k, r, from, to)
+		n.Stays = p != nil
 		if prev, dup := seen[n.ID]; dup {
 			return nil, fmt.Errorf("notices %s and %s share the id %s", prev, k.key, n.ID)
 		}

@@ -271,7 +271,8 @@ func compare(root string, regenerated []namedFile) ([]changedFile, error) {
 func propose(m *manifest, from, to map[string]string, share string, changed []changedFile, notices []notice) *proposal {
 	p := &proposal{notices: notices}
 	moved := slices.ContainsFunc(changed, func(f changedFile) bool { return f.moved })
-	if len(changed) == 0 || !moved && len(notices) == 0 {
+	retired := slices.DeleteFunc(slices.Clone(notices), func(n notice) bool { return n.Stays })
+	if len(changed) == 0 || !moved && len(retired) == 0 {
 		return p
 	}
 	for _, f := range changed {
@@ -285,7 +286,7 @@ func propose(m *manifest, from, to map[string]string, share string, changed []ch
 	default:
 		p.title = "chore: record the upstream commits the release-name notices were read at"
 	}
-	p.body = prBody(m, from, to, share, p.changes, moved, notices)
+	p.body = prBody(m, from, to, share, p.changes, moved, retired)
 	return p
 }
 
