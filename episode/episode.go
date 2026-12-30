@@ -146,7 +146,7 @@ func Read(name string) Reading {
 	return out
 }
 
-// readAbsolute writes the number of a name with no season beside it to out.
+// readAbsolute writes the number of a name with no mark to out.
 func (r *reading) readAbsolute(out *Reading) {
 	e, u, bare := r.absolute()
 	if u == nil {

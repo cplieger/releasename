@@ -158,7 +158,8 @@ func (u *run) episodes() (Range, bool) {
 // one included, separates tokens; before and after are the separator runs
 // around it. inside reports a token within [] or (), where CRCs, resolutions
 // and bit depths stand: there eight hex digits are a CRC, bare digits read
-// only as a range, and a spaced hyphen joins one ("[01 - 12]"). leads reports
+// only as a range or where they fill the bracket, and a spaced hyphen joins one
+// ("[01 - 12]"). leads reports
 // the first token after an opening bracket.
 type token struct {
 	text, before, after string
@@ -477,14 +478,15 @@ func (r *reading) readDigits(toks []token, k int, anchored bool) int {
 // readLone records the number digits of token k that stands alone in a bracket or
 // between spaces.
 func (r *reading) readLone(toks []token, k int, digits string) {
-	t, f := toks[k], bySpace
-	switch {
-	case fillsBracket(toks, k):
-		f = byBracket
-	case t.inside || !standsSpaced(toks, k):
-		return
+	t := toks[k]
+	f, ok := bracketForm(toks, k)
+	if !ok {
+		if t.inside || !standsSpaced(toks, k) {
+			return
+		}
+		f = bySpace
 	}
-	r.runs = append(r.runs, run{nums: []string{digits}, mark: t.to(t), form: f, extra: k > 0 && extraWord(toks, k-1) == ExtraSpecial})
+	r.runs = append(r.runs, run{nums: []string{digits}, mark: t.to(t), form: f, inside: t.inside, extra: k > 0 && extraWord(toks, k-1) == ExtraSpecial})
 }
 
 // bareNumber reads token k as digits short enough for an episode; the number of an
@@ -543,23 +545,31 @@ func dashedLast(toks []token, k int) (digits string, ok bool) {
 // heights are the picture heights that also stand in a bracket without their "p".
 var heights = []string{"480", "540", "576", "720", "1080", "1440", "2160"}
 
-// fillsBracket reports whether a bracket holds the number of token k and no more than a
-// version, the word for an episode around it ("第05话") or for the last one ("12 END",
-// "12完"). A year and a height are no episode.
-func fillsBracket(toks []token, k int) bool {
+// bracketForm is how the number of token k states an episode where it fills a bracket
+// but for a word for the last one ("12 END", "12完"): byWord with the word for an
+// episode around it ("第05话"), else byBracket. Without that word a group's name is none
+// ("[86] 05", "(BD 1080p) [727]"), nor is a year or a height.
+func bracketForm(toks []token, k int) (f form, ok bool) {
 	before, after := toks[k].before, toks[k].after
 	open := strings.LastIndexAny(before, "[【")
-	if open < 0 || strings.Trim(before[open:], "[【第 ") != "" || isYear(toks[k].text) || slices.Contains(heights, toks[k].text) {
-		return false
-	}
-	if slices.ContainsFunc(toks[:k], func(t token) bool { return isHeight(t.text) }) {
-		return false // a group's name: "(BD 1080p FLAC) [727]"
+	if open < 0 {
+		return 0, false
 	}
 	if after == " " && k+1 < len(toks) && (strings.EqualFold(toks[k+1].text, "END") || strings.EqualFold(toks[k+1].text, "Fin")) {
 		after = toks[k+1].after
 	}
 	shut := strings.IndexAny(after, "]】")
-	return shut >= 0 && strings.Trim(after[:shut], "话話集回完 ") == ""
+	if shut < 0 {
+		return 0, false
+	}
+	around := strings.Trim(before[open:]+after[:shut], "[【 完")
+	if around != "" {
+		return byWord, strings.Trim(around, "第话話集回") == ""
+	}
+	n := toks[k].text
+	leads := k == 0 && strings.TrimSpace(before[:open]) == ""
+	return byBracket, !leads && !isYear(n) && !slices.Contains(heights, n) &&
+		!slices.ContainsFunc(toks[:k], func(t token) bool { return isPicture(t.text) })
 }
 
 // standsSpaced reports whether token k is a number between spaces and no tag's.
@@ -624,6 +634,12 @@ func isMarkedHalf(toks []token, k int) bool {
 		return false
 	}
 	return toks[k+1].after != "." || endsInSuffix(toks, k+1) || k+2 < len(toks) && isHeight(toks[k+2].text)
+}
+
+// isPicture reports a height ("1080p") or a width and height ("1920x1080").
+func isPicture(s string) bool {
+	x := digitEnd(s, 0)
+	return isHeight(s) || x >= 3 && x < len(s) && s[x]|0x20 == 'x' && digitEnd(s, x+1) >= x+4
 }
 
 func isHeight(s string) bool {
