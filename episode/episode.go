@@ -255,9 +255,9 @@ func (r *reading) absolute() (e Range, u *run, bare bool) {
 	var best [spacedNumber + 1]*run
 	for i := range r.runs {
 		u := &r.runs[i]
-		// Of spaced numbers the last counts, since a title's comes first
-		// ("Mob Psycho 100 05.mkv"), of the others the first.
-		if k, ok := r.rank(u); ok && (best[k] == nil || k == spacedNumber) {
+		// Of spaced numbers and those in brackets the last counts, since a title's comes
+		// first ("Mob Psycho 100 05.mkv", "[86][05]"), of the others the first.
+		if k, ok := r.rank(u); ok && (best[k] == nil || k >= enclosed) {
 			best[k] = u
 		}
 	}
@@ -274,13 +274,14 @@ func (r *reading) absolute() (e Range, u *run, bare bool) {
 
 // The ranks of a number with no season: behind a word ("Episode 7 - 42"), behind a
 // dash with no more words after it ("- 01 ["), behind a word in a bracket, behind a
-// dash ("- 100 Years Quest"), behind an E, spaced.
+// dash ("- 100 Years Quest"), behind an E, alone in a bracket, spaced.
 const (
 	spelledOut = iota
 	dashedAlone
 	bracketed
 	dashed
 	lettered
+	enclosed
 	spacedNumber
 )
 
@@ -299,10 +300,15 @@ func (r *reading) rank(u *run) (rank int, ok bool) {
 		return dashed, true
 	case u.form == byE:
 		return lettered, true
+	case u.form != byBracket && u.form != bySpace:
+		return 0, false // a mark has its season, and a bare range in a bracket counts files
 	}
-	// Before the season a spaced number is the title's ("Show 99 - S01"). A mark has its
-	// season, and a bare range in a bracket counts files.
-	return spacedNumber, u.form == bySpace && (len(r.stated) == 0 || r.afterSeason(u))
+	// Before the season such a number is the title's ("Show 99 - S01").
+	ok = len(r.stated) == 0 || r.afterSeason(u)
+	if u.form == byBracket {
+		return enclosed, ok
+	}
+	return spacedNumber, ok
 }
 
 // countsAlone reports whether u can number an episode with no season: it reads by its

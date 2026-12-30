@@ -164,10 +164,22 @@ func TestRead(t *testing.T) {
 		{"One Piece - 0570 v2 (WEB 1080p)", "abs 570"},
 		{"Dirty Pair - 26 END (BDRip 1440x1080p)", "abs 26"},
 
+		// Alone in a bracket, as groups from China and Japan write it.
+		{"[Urahara][04][BDRIP][1080P][H264_FLAC].mkv", "abs 4"},
+		{"[GSK_kun] Sagrada Reset [07] [1080p] [x265] [FLAC] [9B5B6BCF].mkv", "abs 7"},
+		{"[OPFans][ANIME SERIES][第1008話][1080P][MKV]", "abs 1008"},
+		{"【喵萌奶茶屋】★10月新番★[Series Title][12END][720p]", "abs 12"},
+		{"[GM-Team][国漫][Series Title][2019][215 Fin][AVC][GB][1080P]", "abs 215"},
+		{"[Group][86][05v2][1080p]", "abs 5"},
+		{"[XKsub] Series Title S2 [05][1080p]", "abs 5, season 2"},
+		{"[KH] Bungo Stray Dogs S2 - OVA [25] - He Walks Alone.mkv", "season 2, special"},
+		{"[KH] Bungo Stray Dogs S2 - 05 [17] - Three Companies Conflict.mkv", "S2E5"},
+		{"[Group] Series Title [2019][1080][BDRip]", ""},
+		{"Shisha no Teikoku (BD Remux 1080p FLAC) [727].mkv", ""},
+
 		// No pack: a number behind the season, a part, a disc, several seasons.
 		{"The.Witcher.S01.07", "season 1"},
 		{"Boku no Hero Academia 87 (S4-24)", "season 4"},
-		{"[XKsub] Series Title S2 [05][1080p]", "season 2"},
 		{"The.Series.S06.P1.1080p", "season 6"},
 		{"Lupin.S01.Part1.1080p", "season 1"},
 		{"Show S02 Part II 1080p", "season 2"},

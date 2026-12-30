@@ -1,6 +1,7 @@
 package episode
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -70,12 +71,13 @@ type statement struct {
 type form uint8
 
 const (
-	byMarker form = iota + 1 // an S##E## or ##x## marker's episode
-	byE                      // E05
-	byWord                   // EP05, Ep 05, Episode 5
-	byDash                   // " - 05"
-	bySpace                  // " 05 "
-	byRange                  // "S2 01-12", "[01 ~ 12]": bare digits opening a range
+	byMarker  form = iota + 1 // an S##E## or ##x## marker's episode
+	byE                       // E05
+	byWord                    // EP05, Ep 05, Episode 5
+	byDash                    // " - 05"
+	bySpace                   // " 05 "
+	byRange                   // "S2 01-12", "[01 ~ 12]": bare digits opening a range
+	byBracket                 // "[05]", "[第05话]": nothing beside the number
 )
 
 // lettered reports whether f writes a letter before its number, which then
@@ -114,7 +116,7 @@ func (u *run) readsAlone() bool {
 func (u *run) states() bool {
 	switch {
 	case len(u.nums) == 1:
-		return u.form != bySpace && u.readsAlone()
+		return u.form != bySpace && u.form != byBracket && u.readsAlone()
 	case u.form.lettered():
 		return true
 	}
@@ -164,8 +166,9 @@ type token struct {
 	inside, leads       bool
 }
 
-// end is the offset just past t without its version ("05v2").
+// end is the offset just past t without its version ("05v2") or its END ("12END").
 func (t token) end() int {
+	t.text = strings.TrimSuffix(t.text, "END")
 	if i := strings.LastIndexAny(t.text, "vV"); i > 0 && isDigit(t.text[i-1]) && version(t.text[i:]) {
 		return t.at + i
 	}
@@ -440,8 +443,8 @@ func (r *reading) readE(toks []token, k int) (last int, ok bool) {
 	return k, true
 }
 
-// readDigits reads bare digits: outside brackets a number after " - " or
-// spaced as standsSpaced says, and, where anchored (right after a season statement or
+// readDigits reads bare digits: outside brackets a number after " - ", one that
+// readLone takes, and, where anchored (right after a season statement or
 // opening a bracket), digits a range joiner parts from the next number.
 // Unanchored, such digits are a volume's, a part's or a title's ("Vol.1-6")
 // and it skips them whole. It returns the last token it read.
@@ -465,16 +468,29 @@ func (r *reading) readDigits(toks []token, k int, anchored bool) int {
 		for joinsNumber(toks, k) {
 			k++
 		}
-	case !t.inside && standsSpaced(toks, k):
-		r.runs = append(r.runs, run{nums: []string{digits}, mark: t.to(t), form: bySpace, extra: k > 0 && extraWord(toks, k-1) == ExtraSpecial})
+	default:
+		r.readLone(toks, k, digits)
 	}
 	return k
+}
+
+// readLone records the number digits of token k that stands alone in a bracket or
+// between spaces.
+func (r *reading) readLone(toks []token, k int, digits string) {
+	t, f := toks[k], bySpace
+	switch {
+	case fillsBracket(toks, k):
+		f = byBracket
+	case t.inside || !standsSpaced(toks, k):
+		return
+	}
+	r.runs = append(r.runs, run{nums: []string{digits}, mark: t.to(t), form: f, extra: k > 0 && extraWord(toks, k-1) == ExtraSpecial})
 }
 
 // bareNumber reads token k as digits short enough for an episode; the number of an
 // opening or ending counts those.
 func bareNumber(toks []token, k int) (digits string, ok bool) {
-	digits, ok = number(toks[k].text)
+	digits, ok = number(strings.TrimSuffix(toks[k].text, "END"))
 	ok = ok && len(digits) <= maxDigits && (!isDashed(toks[k]) || !isYear(digits))
 	return digits, ok && (k == 0 || extraWord(toks, k-1) != ExtraTheme)
 }
@@ -522,6 +538,28 @@ func dashedLast(toks []token, k int) (digits string, ok bool) {
 		return "", false
 	}
 	return number(toks[k+1].text)
+}
+
+// heights are the picture heights that also stand in a bracket without their "p".
+var heights = []string{"480", "540", "576", "720", "1080", "1440", "2160"}
+
+// fillsBracket reports whether a bracket holds the number of token k and no more than a
+// version, the word for an episode around it ("第05话") or for the last one ("12 END",
+// "12完"). A year and a height are no episode.
+func fillsBracket(toks []token, k int) bool {
+	before, after := toks[k].before, toks[k].after
+	open := strings.LastIndexAny(before, "[【")
+	if open < 0 || strings.Trim(before[open:], "[【第 ") != "" || isYear(toks[k].text) || slices.Contains(heights, toks[k].text) {
+		return false
+	}
+	if slices.ContainsFunc(toks[:k], func(t token) bool { return isHeight(t.text) }) {
+		return false // a group's name: "(BD 1080p FLAC) [727]"
+	}
+	if after == " " && k+1 < len(toks) && (strings.EqualFold(toks[k+1].text, "END") || strings.EqualFold(toks[k+1].text, "Fin")) {
+		after = toks[k+1].after
+	}
+	shut := strings.IndexAny(after, "]】")
+	return shut >= 0 && strings.Trim(after[:shut], "话話集回完 ") == ""
 }
 
 // standsSpaced reports whether token k is a number between spaces and no tag's.
@@ -648,7 +686,7 @@ func (u *run) next(t token) (nums []string, e bool) {
 		if digits, ok := number(strings.TrimPrefix(strings.ToLower(t.text), "ep")); ok {
 			return []string{digits}, false
 		}
-	case byDash, bySpace, byRange:
+	case byDash, bySpace, byRange, byBracket:
 		// bare digits go on with bare digits alone
 	}
 	return nil, false
