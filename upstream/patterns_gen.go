@@ -11,10 +11,10 @@
 // and written as Go table rows by cplieger's release-patterns generator, on
 // the date and at the commits the next lines record.
 
-// Imported from patterns.manifest.json on 2026-12-18 at:
-//   - Radarr/Radarr 517efb811a5e7be33f85ada12164ffcd8895f354
-//   - Sonarr/Sonarr 5c6c271fdabaf3f6dda17511672f1f2ad7596ec5
-//   - TRaSH-Guides/Guides f814e72ee6956a5d2301973a16dc1a214577c05d
+// Imported from patterns.manifest.json on 2026-12-30 at:
+//   - Radarr/Radarr 214e453efb4a88e269bf61332b511b98c760efba
+//   - Sonarr/Sonarr 47a64489a6ae17e73057a2b7b5fb7970b8b16323
+//   - TRaSH-Guides/Guides 51ee0123f6375f2fcf4d2eaf87441bcce6cf08ae
 
 package upstream
 
