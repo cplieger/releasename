@@ -42,18 +42,21 @@ func (r *reading) statesEpisode() bool {
 }
 
 // inTitle reports whether token k stands behind an episode's number with a word
-// between them, in the episode's title ("- 07 - Pool Opening").
+// between them, in the episode's title ("- 07 - Pool Opening", "07. Pool Opening").
 func (r *reading) inTitle(k int) bool {
-	for i := range r.runs {
-		u := &r.runs[i]
-		if u.form == bySpace || u.extra || u.mark.From >= r.toks[k].at {
-			continue
-		}
-		if before := r.toks[k-1].text; !isDigit(before[len(before)-1]) {
-			return true
-		}
+	if k == 0 {
+		return false
 	}
-	return false
+	if before := r.toks[k-1].text; isDigit(before[len(before)-1]) {
+		return false
+	}
+	first := r.toks[0]
+	if _, ok := leading(first.text); ok && (first.after == " - " || first.after == ". ") {
+		return true
+	}
+	return slices.ContainsFunc(r.runs, func(u run) bool {
+		return u.form != bySpace && !u.extra && u.mark.From < r.toks[k].at
+	})
 }
 
 // joined reports whether token k is one more thing in a release ("S01 + OVA").
@@ -122,10 +125,10 @@ func extraWord(toks []token, k int) Extra {
 }
 
 // isGroup reports whether token k is a name's release group that reads like a commercial or a
-// music video with its number ("x264-CM8").
+// music video with its number ("x264-CM8", "x264-CM8[site]").
 func isGroup(toks []token, k int) bool {
 	word := cutNumber(toks[k].text)
-	return k+1 == len(toks) && toks[k].before == "-" && word != toks[k].text && (word == "CM" || word == "MV")
+	return (k+1 == len(toks) || toks[k].after == "[") && toks[k].before == "-" && word != toks[k].text && (word == "CM" || word == "MV")
 }
 
 func nextIs(toks []token, k int, word string) bool {

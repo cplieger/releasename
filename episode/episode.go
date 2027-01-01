@@ -102,10 +102,10 @@ var (
 	completeRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:batch|complete)(?:[^a-z0-9]|$)`)
 )
 
-// A file suffix after a spaced number is at most three dotted tokens of up to
-// six bytes, as in ".eng.forced.srt": a longer dotted tail is a title's words.
+// What a file has between a spaced number and one of suffixes is at most two dotted tokens
+// of up to six bytes, as in ".eng.forced": a longer dotted tail is a title's words.
 const (
-	maxSuffixes  = 3
+	maxSuffixes  = 2
 	maxSuffixLen = 6
 )
 
@@ -118,15 +118,14 @@ const maxName = 512
 
 // suffixes are the endings of video and subtitle files.
 var suffixes = []string{
-	".mkv", ".mp4", ".m4v", ".avi", ".webm", ".wmv", ".mov", ".ogm", ".mpg", ".mpeg", ".ts", ".m2ts",
-	".ass", ".ssa", ".srt", ".sub", ".idx", ".sup", ".vtt",
+	".mkv", ".mp4", ".m4v", ".avi", ".webm", ".wmv", ".mov", ".ogm", ".mpg", ".mpeg", ".ts", ".m2ts", ".vob", ".flv", ".rmvb",
+	".ass", ".ssa", ".srt", ".sub", ".idx", ".sup", ".vtt", ".mks",
 }
 
-// withoutSuffix is name without one of suffixes in any case, but for ".TS": in capitals
-// that can be a telesync.
+// withoutSuffix is name without one of suffixes, in any case.
 func withoutSuffix(name string) string {
 	for _, s := range suffixes {
-		if at := len(name) - len(s); at > 0 && strings.EqualFold(name[at:], s) && name[at:] != ".TS" {
+		if at := len(name) - len(s); at > 0 && strings.EqualFold(name[at:], s) {
 			return name[:at]
 		}
 	}

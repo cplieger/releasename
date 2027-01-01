@@ -299,6 +299,7 @@ func TestRead(t *testing.T) {
 		{"[Grp] Show - 05 - The Trailer.mkv", "abs 5"},
 		{"Trailer.Park.Boys.S01", "season 1, pack"},
 		{"Show.S03.HDTV.x264-CM8", "season 3, pack"},
+		{"Movie.2015.x264-CM8[site].mkv", ""},
 		{"[Grp] Show - CM8.mkv", "clip"},
 		{"Toonami USA OP1.mkv", "theme"},
 		{"Toonami USA OP07 - Tom S5 [YT].mkv", "season 5, theme"},
@@ -324,6 +325,12 @@ func TestRead(t *testing.T) {
 		{"100 - The Last One", "lead 100"},
 		{"01. The First Step", "lead 1"},
 		{"01.mkv", "lead 1"},
+		{"05 - The Ending.mkv", "lead 5"},
+		{"12. The Trailer.mkv", "lead 12"},
+		{"05 - Special.mkv", "lead 5, special"},
+		{"86 Eighty Six - Ending.mkv", "lead 86, theme"},
+		{"Apollo 13.The.Untold.Story.mkv", ""},
+		{"Show 05.eng.forced.srt", "abs 5, bare"},
 		{"12.5 - Interlude", ""},
 		{"2011 - Title", ""},
 		{"4-13 Cursed (HD)", ""},
@@ -337,7 +344,10 @@ func TestRead(t *testing.T) {
 		if got := text(r); got != c.want {
 			t.Errorf("Read(%q) states %q, want %q", c.name, got, c.want)
 		}
-		stem := strings.TrimSuffix(strings.TrimSuffix(c.name, ".mkv"), ".MKV")
+		stem := c.name
+		for _, end := range []string{".mkv", ".MKV", ".srt"} {
+			stem = strings.TrimSuffix(stem, end)
+		}
 		if bare, file := episode.Read(stem), episode.Read(stem+".mkv"); !reflect.DeepEqual(bare, file) {
 			t.Errorf("Read(%q) = %+v, as a file %+v", stem, bare, file)
 		}
