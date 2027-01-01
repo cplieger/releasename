@@ -116,6 +116,20 @@ const maxLooseEpisode = 999
 // maxName bounds what a reading costs, as releasename.MaxNameLen does for Parse.
 const maxName = 512
 
+// suffixes are the endings of video and subtitle files. They count in lower case alone,
+// since "TS" in capitals can be a telesync.
+var suffixes = []string{
+	".mkv", ".mp4", ".m4v", ".avi", ".webm", ".wmv", ".mov", ".ogm", ".ts", ".m2ts",
+	".ass", ".ssa", ".srt", ".sub", ".sup", ".vtt",
+}
+
+func withoutSuffix(name string) string {
+	if i := strings.LastIndexByte(name, '.'); i >= 0 && slices.Contains(suffixes, name[i:]) {
+		return name[:i]
+	}
+	return name
+}
+
 // maxDigits is the longest bare number that can be an episode.
 const maxDigits = 4
 
@@ -125,8 +139,10 @@ const maxLettered = 5
 // Read reads what name states. A range counts only when it does not run
 // backwards, and past episode 999 only behind a letter, a word or a dash and when
 // both its numbers have as many digits ("E1000-E1010"); of any other the first number counts alone. A half ("12.5") is
-// no number. It reads at most 512 bytes of a name.
+// no number. A name reads the same with and without the ending of a video or subtitle
+// file (".mkv", ".srt"). It reads at most 512 bytes of a name.
 func Read(name string) Reading {
+	name = withoutSuffix(name)
 	name = name[:min(len(name), maxName)]
 	if strings.Contains(name, " - ") {
 		name = halfRe.ReplaceAllString(name, "$1.5$2")

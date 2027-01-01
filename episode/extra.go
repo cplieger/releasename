@@ -101,7 +101,7 @@ func ownsNoTitle(toks []token, k int) bool {
 // "OVA2").
 func extraWord(toks []token, k int) Extra {
 	t := toks[k]
-	if t.inside && crc(t.text) {
+	if t.inside && crc(t.text) || isGroup(toks, k) {
 		return 0
 	}
 	word := cutNumber(t.text)
@@ -119,6 +119,13 @@ func extraWord(toks []token, k int) Extra {
 		return 0 // as the first word it is the title's ("Special 7 - 12")
 	}
 	return kind
+}
+
+// isGroup reports whether token k is a name's release group that reads like a commercial or a
+// music video with its number ("x264-CM8").
+func isGroup(toks []token, k int) bool {
+	word := cutNumber(toks[k].text)
+	return k+1 == len(toks) && toks[k].before == "-" && word != toks[k].text && (word == "CM" || word == "MV")
 }
 
 func nextIs(toks []token, k int, word string) bool {
