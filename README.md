@@ -23,6 +23,8 @@ Consider [rls](https://github.com/autobrr/rls) if you also want the title, year 
 go get go.escarcelle.dev/releasename@latest
 ```
 
+If your program imports `github.com/cplieger/releasename`, see [Upgrading](docs/migrating.md).
+
 ## Usage
 
 ```go
