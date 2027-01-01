@@ -2,6 +2,7 @@ package episode_test
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -292,7 +293,7 @@ func TestRead(t *testing.T) {
 		{"Arknights.S02.Fleeting.Wish.Music.Video.1080p", "season 2, clip"},
 		{"Trailer Park Boys S01 1080p", "season 1, pack"},
 		{"[Grp] Show - OVA - NCED [1080p]", "theme"},
-		{"Infinite Stratos - PV.mkv", "clip"},
+		{"Infinite Stratos - PV.MKV", "clip"},
 		{"[KH] Baka and Test Matsuri Special.mkv", "special"},
 		{"Show S01E05 - The Ending.mkv", "S1E5"},
 		{"[Grp] Show - 05 - The Trailer.mkv", "abs 5"},
@@ -322,6 +323,7 @@ func TestRead(t *testing.T) {
 		{"00 - Prologue", "lead 0"},
 		{"100 - The Last One", "lead 100"},
 		{"01. The First Step", "lead 1"},
+		{"01.mkv", "lead 1"},
 		{"12.5 - Interlude", ""},
 		{"2011 - Title", ""},
 		{"4-13 Cursed (HD)", ""},
@@ -334,6 +336,10 @@ func TestRead(t *testing.T) {
 		r := episode.Read(c.name)
 		if got := text(r); got != c.want {
 			t.Errorf("Read(%q) states %q, want %q", c.name, got, c.want)
+		}
+		stem := strings.TrimSuffix(strings.TrimSuffix(c.name, ".mkv"), ".MKV")
+		if bare, file := episode.Read(stem), episode.Read(stem+".mkv"); !reflect.DeepEqual(bare, file) {
+			t.Errorf("Read(%q) = %+v, as a file %+v", stem, bare, file)
 		}
 		if len(r.Episodes) > 0 && !r.HasSeason {
 			t.Errorf("Read(%q) names an episode of a season and no season", c.name)

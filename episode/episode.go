@@ -116,16 +116,19 @@ const maxLooseEpisode = 999
 // maxName bounds what a reading costs, as releasename.MaxNameLen does for Parse.
 const maxName = 512
 
-// suffixes are the endings of video and subtitle files. They count in lower case alone,
-// since "TS" in capitals can be a telesync.
+// suffixes are the endings of video and subtitle files.
 var suffixes = []string{
-	".mkv", ".mp4", ".m4v", ".avi", ".webm", ".wmv", ".mov", ".ogm", ".ts", ".m2ts",
-	".ass", ".ssa", ".srt", ".sub", ".sup", ".vtt",
+	".mkv", ".mp4", ".m4v", ".avi", ".webm", ".wmv", ".mov", ".ogm", ".mpg", ".mpeg", ".ts", ".m2ts",
+	".ass", ".ssa", ".srt", ".sub", ".idx", ".sup", ".vtt",
 }
 
+// withoutSuffix is name without one of suffixes in any case, but for ".TS": in capitals
+// that can be a telesync.
 func withoutSuffix(name string) string {
-	if i := strings.LastIndexByte(name, '.'); i >= 0 && slices.Contains(suffixes, name[i:]) {
-		return name[:i]
+	for _, s := range suffixes {
+		if at := len(name) - len(s); at > 0 && strings.EqualFold(name[at:], s) && name[at:] != ".TS" {
+			return name[:at]
+		}
 	}
 	return name
 }
@@ -336,15 +339,16 @@ func (r *reading) countsAlone(u *run) bool {
 	return u.readsAlone() && (!u.extra || len(r.stated) == 0) && (len(u.nums) == 1 || isRange || u.form.lettered())
 }
 
-// leading is the number a name begins with: one to three digits and one of
+// leading is the number a name begins with: one to three digits and the end or one of
 // " ._-", so a resolution ("1080p") or a year ("2011 - ") is none, nor is one that a
 // second number follows ("4-13 Title", "12.5").
 func leading(name string) (int, bool) {
 	end := digitEnd(name, 0)
-	if end == 0 || end > 3 || end == len(name) || !strings.ContainsRune(" ._-", rune(name[end])) {
+	if end == 0 || end > 3 {
 		return 0, false
 	}
-	if name[end] != ' ' && end+1 < len(name) && isDigit(name[end+1]) {
+	if rest := name[end:]; rest != "" && !strings.ContainsRune(" ._-", rune(rest[0])) ||
+		len(rest) > 1 && rest[0] != ' ' && isDigit(rest[1]) {
 		return 0, false
 	}
 	n, _ := strconv.Atoi(name[:end]) // at most three digits
