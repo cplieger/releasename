@@ -2,10 +2,10 @@ package episode
 
 import "strings"
 
-// extra is what the name says it is in place of an episode. A word that a title
-// can hold too counts behind the season, or where a number, a bracket or the end
-// follows it; behind a mark such as S01E05 it is the episode's title. An opening
-// of a special is an opening.
+// extra is what the name says it is in place of an episode. A word such as NCOP counts
+// everywhere. One that a title can hold too counts in a name without a mark such as S01E05
+// and outside an episode's title, where its number is glued to it ("OP1"), behind the season,
+// or before a number, a bracket or the end. An opening of a special is an opening.
 func (r *reading) extra() Extra {
 	var found Extra
 	for k := range r.toks {
@@ -13,7 +13,8 @@ func (r *reading) extra() Extra {
 		if kind == 0 || r.joined(k) {
 			continue
 		}
-		if ownsNoTitle(r.toks, k) || len(r.shapes) == 0 && !r.inTitle(k) && (r.behindSeason(k) || standsLast(r.toks, k)) {
+		if ownsNoTitle(r.toks, k) || len(r.shapes) == 0 && !r.inTitle(k) &&
+			(numbersItself(r.toks[k].text) || r.behindSeason(k) || standsLast(r.toks, k)) {
 			if kind == ExtraTheme {
 				return kind
 			}
@@ -59,6 +60,13 @@ func standsLast(toks []token, k int) bool {
 	}
 	_, ok := number(toks[k+1].text)
 	return ok
+}
+
+// numbersItself reports whether text is OP, ED or PV with its number glued to it. CM and MV
+// are left out: "CM8" is a release group and "MV22" an aircraft. So is "ED2K", a file's source.
+func numbersItself(text string) bool {
+	word := cutNumber(text)
+	return word != text && isDigit(text[len(text)-1]) && (word == "OP" || word == "ED" || word == "PV")
 }
 
 // ownsNoTitle reports whether token k is a word that no title holds.
