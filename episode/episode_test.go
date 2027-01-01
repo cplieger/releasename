@@ -95,6 +95,7 @@ func TestRead(t *testing.T) {
 		{"Show S02 2013 WEB-DL 4k H265", "season 2, pack"},
 		{"Show Five 0 S01 720p WEB DL DD5 1 H 264 NT", "season 1, pack"},
 		{"[Grp] Show 99 - S01 (BD 1080p)", "season 1, pack"},
+		{"Season 2 [1080p]", "season 2, pack"},
 
 		// A number with no season.
 		{"[Grp] Show - 26 [1080p]", "abs 26"},
@@ -118,9 +119,14 @@ func TestRead(t *testing.T) {
 		{"Mob Psycho 100 05", "abs 5, bare"},
 		{"Mob Psycho 100 - 05 [1080p]", "abs 5"},
 		{"Show 05.en.forced", "abs 5, bare"},
+		{"E05 - The Title", "abs 5"},
+		{"[Grp] Show - 01 [v3].mkv", "abs 1"},
+		{"Show!! - 26 END.mkv", "abs 26"},
+		{"[Grp] Kimi to Boku 2 03 (BD 1080p)", "abs 3, bare"},
 
 		// No number: a half, a year, a tag, an opening.
 		{"Show - 12.5 [1080p]", ""},
+		{"Show - 2.5 [1080p]", ""},
 		{"[Grp] Show S2 - 06.5 [1080p]", "season 2"},
 		{"[Grp] Show 2nd Season 36.5 [1080p]", "season 2"},
 		{"[Grp] Show - 05.75 OVA [1080p]", "special"},
@@ -203,6 +209,7 @@ func TestRead(t *testing.T) {
 		{"Coupling Season 1 - 4 Complete", "season 1, complete"},
 		{"Show.S01-S03.1080p", "season 1, pack"},
 		{"Show.S01.P2P.1080p", "season 1, pack"},
+		{"Opening Event Digest Day Version 2023.06.18 - Show - Season 03 - Tenjiku Arc [2023].mkv", "season 3"},
 
 		// Ranges in other forms.
 		{"Pokemon Black & White E10 - E17 [CW]", "abs 10-17"},
@@ -213,6 +220,7 @@ func TestRead(t *testing.T) {
 		{"Show - 1x01-x03 - Title", "S1E1-3"},
 		{"Show - 1x01x02 - Title", "S1E1-2"},
 		{"Show - 1x01-1x03 - Title", "S1E1-3"},
+		{"Show - 0x01 - Title", "S0E1"},
 		{"Show - Episode 5 - 12 Angry Men", "abs 5"},
 
 		{"Doctor.Who.2005.S01E01+E03.1080p", "S1E1, S1E3"},
@@ -272,6 +280,12 @@ func TestRead(t *testing.T) {
 		{"Welcome.to.Demon.School.Iruma-kun.S02.Ending.1080p", "season 2, theme"},
 		{"[ReDone] To Heart ~Remember My Memories~ Clean ED Episode 13 (DVD)", "abs 13, theme"},
 		{"Textless Ep01 Opening", "abs 1, theme"},
+		{"OP [EP-15]", "abs 15, theme"},
+		{"[Grp] Show - NCED (Ep. 09) [1080p]", "abs 9, theme"},
+		{"[Grp] Show - NCOP02a [1080p]", "theme"},
+		{"[Grp] Show NC ED.mkv", "theme"},
+		{"[Grp] Show 153 First Episode Preview", "abs 153, bare, clip"},
+		{"[Grp] Show E - Menu 1 [1080p]", "clip"},
 		{"Episode 16 Ending (Credited)", "abs 16, theme"},
 		{"My Unique Skill Makes Me OP Even at Level 1 S01E02", "S1E2"},
 		{"[Flugel] Kaguya-sama wa Kokurasetai - S03 - PV", "season 3, clip"},
@@ -289,6 +303,8 @@ func TestRead(t *testing.T) {
 		// A number at the start, and a word for a whole release.
 		{"6 - A Golden Crown", "lead 6"},
 		{"00 - Prologue", "lead 0"},
+		{"100 - The Last One", "lead 100"},
+		{"01. The First Step", "lead 1"},
 		{"12.5 - Interlude", ""},
 		{"2011 - Title", ""},
 		{"4-13 Cursed (HD)", ""},
@@ -298,8 +314,12 @@ func TestRead(t *testing.T) {
 		{"[Grp] Show [Batch]", "complete"},
 		{"Show - 1x04 - And Complete the Free Program", "S1E4"},
 	} {
-		if got := text(episode.Read(c.name)); got != c.want {
+		r := episode.Read(c.name)
+		if got := text(r); got != c.want {
 			t.Errorf("Read(%q) states %q, want %q", c.name, got, c.want)
+		}
+		if len(r.Episodes) > 0 && !r.HasSeason {
+			t.Errorf("Read(%q) names an episode of a season and no season", c.name)
 		}
 	}
 }
@@ -347,6 +367,7 @@ func TestRead_marks(t *testing.T) {
 		"[Grp] Show {SP01} [1080p]",
 		"Show.{S01E21.5}.720p",
 		"Show.{S01E05}.x264-E02",
+		"Show {S00E02} (EX Season) 2011 1080p",
 		"6 - A Golden Crown",
 		"Movie 1080p",
 	} {
@@ -367,6 +388,9 @@ func TestRead_marks(t *testing.T) {
 func TestRead_twoSeasons(t *testing.T) {
 	if r := episode.Read("Show S03 Bonus S01E02"); r.Season != 3 || len(r.Episodes) != 1 || r.Episodes[0].Season != 1 {
 		t.Errorf("a name of two seasons = %+v, want season 3 and an episode of season 1", r)
+	}
+	if r := episode.Read("Show Second Season - S04E01"); r.Season != 4 {
+		t.Errorf("a name with a word and a mark for its season = %+v, want the mark's season 4", r)
 	}
 }
 
