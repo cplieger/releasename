@@ -1,7 +1,7 @@
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.135 h1:NtMjdltZm7HKszK3vCKZ4b6CyISNXyfSFAou213wUFQ=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.135/go.mod h1:5HTtCsD+wMXurxeKiK1C8OV5UuLkabOHSX+97vWmOJc=
-github.com/cplieger/go/core v1.0.0-dev.19 h1:Chw4Ni5yZB9bYzY9jQs4r0D93ARK0dpONGOKVA/tiS4=
-github.com/cplieger/go/core v1.0.0-dev.19/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
+github.com/cplieger/forgeapi/v3 v3.0.0-dev.139 h1:X/xWax8dPkUgchTj5ZWGriMNKavNtDfEJC+GJEzFMfk=
+github.com/cplieger/forgeapi/v3 v3.0.0-dev.139/go.mod h1:MikRXuHg58A3DWEH988THEp2qlWIRpi/TD4CBnuz1do=
+github.com/cplieger/go/core v1.0.0-dev.26 h1:fWMHKufV4mKS7pu6ZB/sobaZ6lY0grga/s8CqpXALoA=
+github.com/cplieger/go/core v1.0.0-dev.26/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
 github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3 h1:2zRPxhpQoNIubuLY+Z+hI72Vc9d7/nslobP+d6T2IB0=
 github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3/go.mod h1:1/x3Y+RrK2nJq6Mdn8zXyQi2mFFBjrLnQGgexft/hcw=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56 h1:n86JILqmhyfA5lVvldoU4cu0CDsT/vHyPMP0sciYJlk=

@@ -3,8 +3,8 @@ module go.escarcelle.dev/releasename/internal/cmd/release-patterns
 go 1.27.5
 
 require (
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.135
-	github.com/cplieger/go/core v1.0.0-dev.19
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.139
+	github.com/cplieger/go/core v1.0.0-dev.26
 	go.escarcelle.dev/releasename v1.0.0
 )
 
