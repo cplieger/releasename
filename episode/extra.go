@@ -1,29 +1,44 @@
 package episode
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
-// extra is what the name says it is in place of an episode. A word such as NCOP counts
-// everywhere. One that a title can hold too counts in a name without a mark such as S01E05
-// and outside an episode's title, where its number is glued to it ("OP1"), behind the season,
-// or before a number, a bracket or the end. An opening of a special is an opening.
+// extra is what the name says it is in place of an episode. An opening of a special is an
+// opening.
 func (r *reading) extra() Extra {
 	var found Extra
 	for k := range r.toks {
 		kind := extraWord(r.toks, k)
-		if kind == 0 || r.joined(k) {
+		if kind == 0 || r.joined(k) || !r.isNoTitle(k) {
 			continue
 		}
-		if ownsNoTitle(r.toks, k) || len(r.shapes) == 0 && !r.inTitle(k) &&
-			(numbersItself(r.toks[k].text) || r.behindSeason(k) || standsLast(r.toks, k)) {
-			if kind == ExtraTheme {
-				return kind
-			}
-			if found == 0 {
-				found = kind
-			}
+		if kind == ExtraTheme {
+			return kind
+		}
+		if found == 0 {
+			found = kind
 		}
 	}
 	return found
+}
+
+// isNoTitle reports whether token k, which names an extra, is none of a title's words. One
+// that a title can hold too counts behind the season, or where a number, a bracket or the end
+// follows it; behind a mark such as S01E05 it is the episode's title. OP, ED and PV with
+// their number glued to them count anywhere in a name that states no episode.
+func (r *reading) isNoTitle(k int) bool {
+	if ownsNoTitle(r.toks, k) || numbersItself(r.toks[k].text) && !r.statesEpisode() {
+		return true
+	}
+	return len(r.shapes) == 0 && !r.inTitle(k) && (r.behindSeason(k) || standsLast(r.toks, k))
+}
+
+// statesEpisode reports whether the name numbers an episode by more than a spaced number,
+// which can be the title's.
+func (r *reading) statesEpisode() bool {
+	return len(r.shapes) > 0 || slices.ContainsFunc(r.runs, func(u run) bool { return u.form != bySpace })
 }
 
 // inTitle reports whether token k stands behind an episode's number with a word
@@ -63,7 +78,7 @@ func standsLast(toks []token, k int) bool {
 }
 
 // numbersItself reports whether text is OP, ED or PV with its number glued to it. CM and MV
-// are left out: "CM8" is a release group and "MV22" an aircraft. So is "ED2K", a file's source.
+// are left out, since "CM8" is a release group and "MV22" an aircraft, and so is "ED2K".
 func numbersItself(text string) bool {
 	word := cutNumber(text)
 	return word != text && isDigit(text[len(text)-1]) && (word == "OP" || word == "ED" || word == "PV")

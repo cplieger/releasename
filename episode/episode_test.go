@@ -299,6 +299,7 @@ func TestRead(t *testing.T) {
 		{"The.Hateful.Eight.2015.DVDSCR.x264.AC3.HQ.Hive-CM8.mkv", ""},
 		{"Show S01E01-E12 (incl. OP1, ED1) 1080p", "S1E1-12"},
 		{"Show Season 1 E05 - The OP1 Field [1080p].mkv", "S1E5"},
+		{"Show - 05 - OP1 Field Review.mkv", "abs 5"},
 		{"Movie.ED2K.1080p.mkv", ""},
 		{"[Grp] My Hero SP The Movie [1080p]", ""},
 		{"nced2", "theme"},
