@@ -3,7 +3,7 @@ package episode_test
 import (
 	"fmt"
 
-	"github.com/cplieger/releasename/episode"
+	"go.escarcelle.dev/releasename/episode"
 )
 
 func Example() {

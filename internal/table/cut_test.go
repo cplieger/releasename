@@ -3,7 +3,7 @@ package table
 import (
 	"testing"
 
-	"github.com/cplieger/releasename"
+	"go.escarcelle.dev/releasename"
 )
 
 func TestCutOf(t *testing.T) {

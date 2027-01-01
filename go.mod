@@ -1,4 +1,4 @@
-module github.com/cplieger/releasename
+module go.escarcelle.dev/releasename
 
 go 1.27.5
 

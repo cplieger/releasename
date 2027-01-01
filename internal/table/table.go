@@ -3,8 +3,8 @@
 package table
 
 import (
-	"github.com/cplieger/releasename"
-	"github.com/cplieger/releasename/internal/netregex"
+	"go.escarcelle.dev/releasename"
+	"go.escarcelle.dev/releasename/internal/netregex"
 )
 
 // Symbol is one imported C# symbol: a pattern as published with its options,

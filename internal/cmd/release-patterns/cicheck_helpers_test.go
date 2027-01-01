@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// ciRefusal is why cplieger/ci's community data refresh refuses the
+// ciRefusal is why the program that puts a proposal on a branch would refuse the
 // notices.json raw, nil when it accepts it. The format and limits follow
 // read_notices and read_notice in ci's scripts/community_data_refresh.py.
 // ci judges links by GitHub's rendering (check_renders), which a test cannot
@@ -46,6 +46,7 @@ var (
 	ciNoticeNeeds = []string{"id", "title", "body", "labels"}
 	ciIDRE        = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	ciSHARE       = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	ciRepoRE      = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 )
 
 func ciNoticeRefusal(entry map[string]json.RawMessage) (string, error) {
@@ -104,8 +105,8 @@ func ciCompareLink(entry map[string]json.RawMessage) (string, error) {
 		}
 	}
 	if upstream != nil {
-		if _, ok := ciRow.upstreams[*upstream]; !ok {
-			return "", fmt.Errorf("upstream %q is not a row upstream", *upstream)
+		if !ciRepoRE.MatchString(*upstream) {
+			return "", fmt.Errorf("upstream %q is no repository", *upstream)
 		}
 	}
 	if from == nil && to == nil {
@@ -117,7 +118,7 @@ func ciCompareLink(entry map[string]json.RawMessage) (string, error) {
 	if from == nil || to == nil || !ciSHARE.MatchString(*from) || !ciSHARE.MatchString(*to) {
 		return "", errors.New("from and to are not two 40-hex commits")
 	}
-	return "Upstream change: " + ciRow.upstreams[*upstream] + "/compare/" + *from + "..." + *to, nil
+	return "The change: https://github.com/" + *upstream + "/compare/" + *from + "..." + *to, nil
 }
 
 var (

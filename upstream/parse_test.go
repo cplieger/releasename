@@ -18,9 +18,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/cplieger/releasename"
-	"github.com/cplieger/releasename/internal/table"
 	"github.com/dlclark/regexp2/v2"
+	"go.escarcelle.dev/releasename"
+	"go.escarcelle.dev/releasename/internal/table"
 )
 
 var sourceNames = []string{

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/releasename/episode"
+	"go.escarcelle.dev/releasename/episode"
 )
 
 // text writes what r states: "S1E1-12" for each of Episodes, then "abs 26",

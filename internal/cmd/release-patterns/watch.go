@@ -24,8 +24,8 @@ var (
 	stemRE       = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
 )
 
-// notice is one entry of the proposal's notices.json, in the format of
-// cplieger/ci's docs/workflows.md; ci opens, edits and closes one issue per id.
+// notice is one entry of the proposal's notices.json, in the format that
+// escarcelle/ci's configs/propose.sh reads; each is a line of one issue.
 type notice struct {
 	ID       string   `json:"id"`
 	Title    string   `json:"title"`
@@ -210,7 +210,7 @@ func (w *watcher) notices(ctx context.Context) ([]notice, error) {
 		if r.empty() {
 			continue
 		}
-		n := newNotice(k, r, from, to)
+		n := newNotice(k, w.m.Upstreams[k.upstream].Repo, r, from, to)
 		n.Stays = p != nil
 		if prev, dup := seen[n.ID]; dup {
 			return nil, fmt.Errorf("notices %s and %s share the id %s", prev, k.key, n.ID)
@@ -221,9 +221,9 @@ func (w *watcher) notices(ctx context.Context) ([]notice, error) {
 	return capNotices(out), nil
 }
 
-// newNotice is k's notice of r between the commits from and to.
-func newNotice(k watchKey, r *report, from, to string) notice {
-	return notice{ID: noticeID(k.key), Title: bounded(r.title, maxTitleRunes), Body: r.body(), Labels: r.labels, Upstream: k.upstream, From: from, To: to}
+// newNotice is k's notice of r between the commits from and to of repo ("Sonarr/Sonarr").
+func newNotice(k watchKey, repo string, r *report, from, to string) notice {
+	return notice{ID: noticeID(k.key), Title: bounded(r.title, maxTitleRunes), Body: r.body(), Labels: r.labels, Upstream: repo, From: from, To: to}
 }
 
 // capNotices keeps the first maxNotices-1 notices and lists the titles of

@@ -16,7 +16,7 @@ import (
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
-	"github.com/cplieger/releasename/internal/netregex"
+	"go.escarcelle.dev/releasename/internal/netregex"
 )
 
 // repoRoot is the checkout's root, from this package's directory.
@@ -379,7 +379,7 @@ func TestGenerateWritesTheTable(t *testing.T) {
 		`map[string]releasename.Source{"disc": releasename.Disc, "stream": releasename.Stream}`,
 		"Pattern: `\\b(strm|streamer(hd)?)\\b`,",
 		`Sources: []releasename.Source{releasename.Stream}`, `// members Unknown=0, Online=1`,
-		`"github.com/cplieger/releasename/internal/table"`,
+		`"go.escarcelle.dev/releasename/internal/table"`,
 		`{ID: "streaming/strm", Label: "STRM", Kind: releasename.Episode, Specs: []table.Spec{`,
 	} {
 		if !strings.Contains(gen, want) {

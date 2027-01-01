@@ -291,7 +291,7 @@ func TestNoticeCandidateChange(t *testing.T) {
 		}
 	})
 	t.Run("the window is the recorded commit to the head", func(t *testing.T) {
-		if n.Upstream != "trash-guides" || n.From != recordedP || n.To != commitH {
+		if n.Upstream != trashRepo || n.From != recordedP || n.To != commitH {
 			t.Errorf("got %s %s..%s", n.Upstream, n.From, n.To)
 		}
 	})
@@ -453,7 +453,7 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		if !strings.Contains(n.Body, "```diff\n-             return name.Trim();\n+             return name.Trim().ToLower();\n```") {
 			t.Errorf("body:\n%s", n.Body)
 		}
-		if n.Title != "Sonarr QualityParser.cs logic changed outside the imported patterns" || !slices.Equal(n.Labels, []string{"candidate"}) || n.Upstream != "sonarr" {
+		if n.Title != "Sonarr QualityParser.cs logic changed outside the imported patterns" || !slices.Equal(n.Labels, []string{"candidate"}) || n.Upstream != sonarrRp {
 			t.Errorf("got %q %v %s", n.Title, n.Labels, n.Upstream)
 		}
 	})
@@ -626,7 +626,7 @@ func TestReportBodyLeavesOutWholeSections(t *testing.T) {
 		}
 	})
 	t.Run("ci accepts it", func(t *testing.T) {
-		checkCIAccepts(t, []notice{{ID: "a", Title: "a", Body: body, Labels: []string{}, Upstream: "sonarr", From: recordedP, To: commitH}})
+		checkCIAccepts(t, []notice{{ID: "a", Title: "a", Body: body, Labels: []string{}, Upstream: "Sonarr/Sonarr", From: recordedP, To: commitH}})
 	})
 	t.Run("says what it left out and ends on the footer", func(t *testing.T) {
 		if !strings.Contains(body, "\n\n4 more changes are too long to list here") || !strings.HasSuffix(body, "\n\nf\n") {

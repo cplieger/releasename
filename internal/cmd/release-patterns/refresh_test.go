@@ -360,7 +360,7 @@ func TestRefreshProposesTheCommitsWhenNoticesAreListed(t *testing.T) {
 			t.Fatalf("notices %v", ids(notices))
 		}
 		n := notices[0]
-		if n.ID != "sonarr-logic-qualityparser-cs" || n.Upstream != "sonarr" || n.From != fixtureRecorded || n.To != fixtureHead {
+		if n.ID != "sonarr-logic-qualityparser-cs" || n.Upstream != fixtureRepo || n.From != fixtureRecorded || n.To != fixtureHead {
 			t.Errorf("got %+v", n)
 		}
 	})
@@ -506,23 +506,17 @@ func TestRunOpensTheForgeWithTheRunsToken(t *testing.T) {
 	}
 }
 
-// ciRow is the releasename row of REPOS in cplieger/ci's
-// scripts/community_data_refresh.py, which checks every proposal.
+// ciRow is the files that community-data-refresh.yaml lets a proposal change, and the labels
+// of its notices.
 var ciRow = struct {
-	paths     []string
-	upstreams map[string]string
-	labels    []string
+	paths  []string
+	labels []string
 }{
 	paths: []string{
 		"upstream/patterns_gen.go",
 		"upstream/testdata/upstream.json",
 		"upstream/testdata/golden/fixtures.json",
 		"upstream/testdata/golden/labels.json",
-	},
-	upstreams: map[string]string{
-		"trash-guides": "https://github.com/TRaSH-Guides/Guides",
-		"sonarr":       "https://github.com/Sonarr/Sonarr",
-		"radarr":       "https://github.com/Radarr/Radarr",
 	},
 	labels: []string{"candidate", "out-of-model"},
 }
@@ -541,15 +535,6 @@ func TestRefreshMatchesCIsRow(t *testing.T) {
 			t.Errorf("got %v, want %v", got, ciRow.paths)
 		}
 	})
-	t.Run("each manifest upstream is the row's upstream of that name", func(t *testing.T) {
-		got := map[string]string{}
-		for name, u := range m.Upstreams {
-			got[name] = "https://github.com/" + u.Repo
-		}
-		if !maps.Equal(got, ciRow.upstreams) {
-			t.Errorf("got %v, want %v", got, ciRow.upstreams)
-		}
-	})
 	t.Run("ci accepts each watch class's digest notice", func(t *testing.T) {
 		w, err := newWatcher(m, nil, nil, nil)
 		if err != nil {
@@ -558,7 +543,7 @@ func TestRefreshMatchesCIsRow(t *testing.T) {
 		for i := range m.Watch.Classes {
 			k := classKey(&m.Watch.Classes[i])
 			t.Run(k.name, func(t *testing.T) {
-				checkCIAccepts(t, []notice{newNotice(k, w.cfHeader(k), recordedP, commitH)})
+				checkCIAccepts(t, []notice{newNotice(k, trashRepo, w.cfHeader(k), recordedP, commitH)})
 			})
 		}
 	})

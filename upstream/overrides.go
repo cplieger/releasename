@@ -16,7 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cplieger/releasename/internal/netregex"
+	"go.escarcelle.dev/releasename/internal/netregex"
 )
 
 // override is a hand port of one upstream pattern the executor cannot run,

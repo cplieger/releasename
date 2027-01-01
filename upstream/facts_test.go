@@ -10,8 +10,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/releasename"
-	"github.com/cplieger/releasename/internal/table"
+	"go.escarcelle.dev/releasename"
+	"go.escarcelle.dev/releasename/internal/table"
 )
 
 // facts is the part of a Parsed that the resolution, revision, codec, remux

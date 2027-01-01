@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/cplieger/releasename"
+	"go.escarcelle.dev/releasename"
 )
 
 // cutWords maps each word of an EditionRegex capture to its cut token; a

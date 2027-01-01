@@ -54,8 +54,8 @@ type refreshRun struct {
 	root, out string
 }
 
-// proposal is what refresh writes, in the format of cplieger/ci's
-// docs/workflows.md.
+// proposal is what refresh writes, in the format that escarcelle/ci's
+// configs/propose.sh reads.
 type proposal struct {
 	title, body string
 	changes     []namedFile // by module slash path
@@ -136,9 +136,8 @@ func heads(ctx context.Context, m *manifest, up *upstream) (map[string]string, e
 	return to, nil
 }
 
-// rowFiles are the files of the releasename row in cplieger/ci's
-// scripts/community_data_refresh.py, which refuses a proposal naming any
-// other path.
+// rowFiles are the files that community-data-refresh.yaml lets a proposal
+// change; one that names any other path is refused.
 func rowFiles(gen *outputs, labels []byte) []namedFile {
 	return []namedFile{
 		{generated, gen.gen},

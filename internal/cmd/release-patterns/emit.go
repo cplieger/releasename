@@ -217,7 +217,7 @@ func (g *generator) emit() ([]byte, error) {
 		repo, commit := g.ref(name)
 		fmt.Fprintf(&b, "%s%s %s\n", recordLine, repo, commit)
 	}
-	b.WriteString("\npackage upstream\n\nimport (\n\"github.com/cplieger/releasename\"\n\"github.com/cplieger/releasename/internal/netregex\"\n\"github.com/cplieger/releasename/internal/table\"\n)\n\nvar symbolTable = []table.Symbol{\n")
+	b.WriteString("\npackage upstream\n\nimport (\n\"go.escarcelle.dev/releasename\"\n\"go.escarcelle.dev/releasename/internal/netregex\"\n\"go.escarcelle.dev/releasename/internal/table\"\n)\n\nvar symbolTable = []table.Symbol{\n")
 	for i := range g.symbols {
 		g.emitSymbol(&b, &g.symbols[i])
 	}

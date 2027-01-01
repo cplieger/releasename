@@ -17,9 +17,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cplieger/releasename"
-	"github.com/cplieger/releasename/internal/netregex"
-	"github.com/cplieger/releasename/internal/table"
+	"go.escarcelle.dev/releasename"
+	"go.escarcelle.dev/releasename/internal/netregex"
+	"go.escarcelle.dev/releasename/internal/table"
 )
 
 // Parse reads a video string or a subtitle name with the episode grammar for

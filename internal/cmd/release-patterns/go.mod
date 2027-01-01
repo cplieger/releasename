@@ -1,11 +1,11 @@
-module github.com/cplieger/releasename/internal/cmd/release-patterns
+module go.escarcelle.dev/releasename/internal/cmd/release-patterns
 
 go 1.27.5
 
 require (
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.135
 	github.com/cplieger/go/core v1.0.0-dev.19
-	github.com/cplieger/releasename v1.0.0
+	go.escarcelle.dev/releasename v1.0.0
 )
 
 require (
@@ -18,4 +18,4 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 )
 
-replace github.com/cplieger/releasename => ../../..
+replace go.escarcelle.dev/releasename => ../../..

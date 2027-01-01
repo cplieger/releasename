@@ -6,8 +6,8 @@ package upstream_test
 import (
 	"fmt"
 
-	"github.com/cplieger/releasename"
-	"github.com/cplieger/releasename/upstream"
+	"go.escarcelle.dev/releasename"
+	"go.escarcelle.dev/releasename/upstream"
 )
 
 func ExampleParse() {

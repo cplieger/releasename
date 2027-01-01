@@ -19,9 +19,9 @@
 package upstream
 
 import (
-	"github.com/cplieger/releasename"
-	"github.com/cplieger/releasename/internal/netregex"
-	"github.com/cplieger/releasename/internal/table"
+	"go.escarcelle.dev/releasename"
+	"go.escarcelle.dev/releasename/internal/netregex"
+	"go.escarcelle.dev/releasename/internal/table"
 )
 
 var symbolTable = []table.Symbol{

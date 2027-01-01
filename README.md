@@ -1,6 +1,6 @@
 # releasename
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/cplieger/releasename.svg)](https://pkg.go.dev/github.com/cplieger/releasename) [![Go version](https://img.shields.io/github/go-mod/go-version/cplieger/releasename)](https://github.com/cplieger/releasename/blob/main/go.mod) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/releasename/badges/mutation.json)](https://github.com/cplieger/releasename/issues?q=label%3Agremlins-tracker)
+[![Go Reference](https://pkg.go.dev/badge/go.escarcelle.dev/releasename.svg)](https://pkg.go.dev/go.escarcelle.dev/releasename) [![Go version](https://img.shields.io/github/go-mod/go-version/escarcelle/releasename)](https://github.com/escarcelle/releasename/blob/dev/go.mod) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/escarcelle/releasename/badges/mutation.json)](https://github.com/escarcelle/releasename/issues?q=is%3Aissue+%22Changes+that+no+test+notices%22)
 
 releasename tells your Go code what a video release name states: its source, height, codec, release group, streaming service, cut and revision, and in a package of its own the season and episodes.
 
@@ -20,7 +20,7 @@ Consider [rls](https://github.com/autobrr/rls) if you also want the title, year 
 ## Install
 
 ```sh
-go get github.com/cplieger/releasename@latest
+go get go.escarcelle.dev/releasename@latest
 ```
 
 ## Usage
@@ -31,8 +31,8 @@ package main
 import (
 	"fmt"
 
-	"github.com/cplieger/releasename"
-	"github.com/cplieger/releasename/upstream"
+	"go.escarcelle.dev/releasename"
+	"go.escarcelle.dev/releasename/upstream"
 )
 
 func main() {
@@ -55,7 +55,7 @@ Pass `releasename.Movie` to read a name with Radarr's patterns. If you hold a pa
 
 - `episode.Read` reads the season and episodes a name states, in the notations of releases, files and subtitles: `S01E05`, `S01E01-E12`, `1x05`, `S2 - 05`, `Season 2`, `- 26`, `Episode 5`, `[26]`. Its rules are its own, and it needs neither of the other packages. It reads at most 512 bytes of a name. It returns an `episode.Reading` that keeps apart an episode with its season, a number with none, and a number that can also belong to the title. A year, a resolution, a bit depth, a checksum and a half such as `12.5` are no episodes, and a special, an opening or a trailer is named as one.
 
-The full reference is on pkg.go.dev, for the [parser](https://pkg.go.dev/github.com/cplieger/releasename/upstream), the [season and episode reader](https://pkg.go.dev/github.com/cplieger/releasename/episode) and the [types](https://pkg.go.dev/github.com/cplieger/releasename).
+The full reference is on pkg.go.dev, for the [parser](https://pkg.go.dev/go.escarcelle.dev/releasename/upstream), the [season and episode reader](https://pkg.go.dev/go.escarcelle.dev/releasename/episode) and the [types](https://pkg.go.dev/go.escarcelle.dev/releasename).
 
 ## Unsupported by design
 

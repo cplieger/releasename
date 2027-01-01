@@ -9,8 +9,8 @@
 //
 //	release-patterns generate -root dir
 //
-// refresh imports at each upstream branch's head and writes cplieger/ci's
-// community data refresh proposal to -out, which must not exist:
+// refresh imports at each upstream branch's head and writes what changed as a
+// proposal to -out, which must not exist:
 //
 //	release-patterns refresh -root dir -out dir
 package main

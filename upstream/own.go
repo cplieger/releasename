@@ -15,7 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cplieger/releasename"
+	"go.escarcelle.dev/releasename"
 )
 
 // The spellings Parse reads beyond upstream's. Only webTag replaces an

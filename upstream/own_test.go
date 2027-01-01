@@ -6,7 +6,7 @@ package upstream
 import (
 	"testing"
 
-	"github.com/cplieger/releasename"
+	"go.escarcelle.dev/releasename"
 )
 
 // TestReadOwnSpellings: the spellings upstream reads as nothing, or a "[Web"

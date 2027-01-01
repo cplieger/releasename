@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/releasename/internal/netregex"
+	"go.escarcelle.dev/releasename/internal/netregex"
 )
 
 // generator holds one run's inputs and what it has produced so far.

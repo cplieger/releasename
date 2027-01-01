@@ -22,7 +22,7 @@ func checkCIAccepts(t *testing.T, notices []notice) {
 func ciNotice() map[string]any {
 	return map[string]any{
 		"id": "trash-guides-cf-hfr", "title": "t", "labels": []string{"candidate", "out-of-model"},
-		"upstream": "sonarr", "from": recordedP, "to": commitH,
+		"upstream": "Sonarr/Sonarr", "from": recordedP, "to": commitH,
 		"body": "Quoted `@x #12 https://e.example $y$ [a](b) <b>` and ``a`b``.\n\n" +
 			"**Sonarr**, `docs/a.json`:\n\n- Removed.\n\n```diff\n- @x #12 GH-12\n+ ![i](https://e.example/i.png)\n```\n",
 	}

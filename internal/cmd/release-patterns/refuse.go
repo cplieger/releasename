@@ -19,7 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cplieger/go/core/textsafe"
-	"github.com/cplieger/releasename/internal/netregex"
+	"go.escarcelle.dev/releasename/internal/netregex"
 )
 
 // refusal is one reason generate writes nothing.

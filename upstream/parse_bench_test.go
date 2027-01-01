@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/releasename"
+	"go.escarcelle.dev/releasename"
 )
 
 func BenchmarkParse(b *testing.B) {

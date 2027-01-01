@@ -20,10 +20,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/cplieger/releasename"
-	"github.com/cplieger/releasename/internal/netregex"
-	"github.com/cplieger/releasename/internal/table"
 	"github.com/dlclark/regexp2/v2"
+	"go.escarcelle.dev/releasename"
+	"go.escarcelle.dev/releasename/internal/netregex"
+	"go.escarcelle.dev/releasename/internal/table"
 )
 
 // upstreamPattern is one row of testdata/upstream.json, which the generator
