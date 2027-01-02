@@ -297,6 +297,8 @@ func TestRead(t *testing.T) {
 		{"[KH] Baka and Test Matsuri Special.mkv", "special"},
 		{"Show S01E05 - The Ending.mkv", "S1E5"},
 		{"[Grp] Show - 05 - The Trailer.mkv", "abs 5"},
+		{"[Grp] Show - 047 [v2.5].mkv", "abs 47"},
+		{"[Grp]_Show_-_12_(END)_(BD_1080p).mkv", "abs 12"},
 		{"Trailer.Park.Boys.S01", "season 1, pack"},
 		{"Show.S03.HDTV.x264-CM8", "season 3, pack"},
 		{"Movie.2015.x264-CM8[site].mkv", ""},
