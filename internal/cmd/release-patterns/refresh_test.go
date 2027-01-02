@@ -185,8 +185,9 @@ func TestRefreshProposesNothingWhenOnlyTheCommitsMove(t *testing.T) {
 		}
 	})
 	t.Run("the log says so", func(t *testing.T) {
-		if got := m.log.String(); !strings.Contains(got, " moved from "+fixtureRecorded+" to ") || !strings.Contains(got, "\nno change proposed\n") {
-			t.Errorf("log:\n%s", got)
+		want := " moved from " + fixtureRecorded + " to " + fixtureHead + "\n"
+		if got := m.log.String(); strings.Count(got, want) != len(m.f.heads) || !strings.Contains(got, "\nno change proposed\n") {
+			t.Errorf("log:\n%s\nwant %q for each upstream", got, want)
 		}
 	})
 	t.Run("no files, title or body", func(t *testing.T) {

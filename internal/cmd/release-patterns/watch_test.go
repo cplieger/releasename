@@ -133,8 +133,8 @@ func newWatchUpstream() *watchUpstream {
 		}
 		u.put(sonarrRp, ref, parserPath, watchParser)
 		u.put(sonarrRp, ref, portedPath, watchPorted)
-		u.put(trashRepo, ref, sonarrCF+"/0-about.md", "no custom format, and the first file of its folder")
-		u.put(trashRepo, ref, radarrCF+"/0-about.md", "no custom format, and the first file of its folder")
+		u.put(trashRepo, ref, sonarrCF+"/0-about.md", "no custom format, and another text at "+ref)
+		u.put(trashRepo, ref, radarrCF+"/0-about.md", "no custom format, and another text at "+ref)
 		u.put(trashRepo, ref, sonarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, radarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, sonarrCF+"/funi.json", cfJSON("funi-id", `\bfuni\b`, 1))
@@ -381,7 +381,7 @@ func TestNoticeClassDigest(t *testing.T) {
 	})
 	t.Run("labelled out of model", func(t *testing.T) {
 		if n.Title != "TRaSH sound and channel formats changed (digest)" || !strings.Contains(n.Body, "- Why it is watched: releasename reads no audio facts.\n") || !slices.Equal(n.Labels, []string{"out-of-model"}) {
-			t.Errorf("got %q %v", n.Title, n.Labels)
+			t.Errorf("got %q %v, body:\n%s", n.Title, n.Labels, n.Body)
 		}
 	})
 }
@@ -634,8 +634,8 @@ func TestReportBodyLeavesOutWholeSections(t *testing.T) {
 		if !strings.Contains(body, "\n\n4 more changes are too long to list here") || !strings.HasSuffix(body, "\n\nf\n") {
 			t.Errorf("tail %q", body[len(body)-120:])
 		}
-		if want := "i\n\n\n" + section; !strings.HasPrefix(body, want) {
-			t.Errorf("head %q, want %q", body[:60], want[:60])
+		if want := "i\n\n\n" + section; !strings.HasPrefix(body, want) || strings.Count(body, section) != 6 {
+			t.Errorf("head %q and %d whole sections, want %q and 6", body[:60], strings.Count(body, section), want[:60])
 		}
 	})
 	t.Run("names what it has", func(t *testing.T) {
@@ -647,16 +647,25 @@ func TestReportBodyLeavesOutWholeSections(t *testing.T) {
 }
 
 func TestTheLastNoticeCountsWhatItCannotList(t *testing.T) {
-	all := slices.Repeat([]notice{{Title: strings.Repeat("t", maxTitleRunes)}}, maxNotices+400)
+	all := make([]notice, maxNotices+400)
+	for i := range all {
+		all[i].Title = fmt.Sprintf("%03d%s", i, strings.Repeat("t", maxTitleRunes-3))
+	}
 	got := capNotices(all)
 	body := got[maxNotices-1].Body
-	if n := len(body); n > maxBodyRunes || n < maxBodyRunes-1000 {
-		t.Errorf("the list has %d bytes, want nearly the %d there is room for", n, maxBodyRunes)
+	_, list, _ := strings.Cut(body, "\n\n")
+	list, tail, _ := strings.Cut(list, "\n\nAnd ")
+	lines, rest := strings.Split(list, "\n"), 0
+	for i, line := range lines {
+		if want := "- `" + all[maxNotices-1+i].Title + "`"; line != want {
+			t.Fatalf("line %d is %q, want %q", i, line, want)
+		}
 	}
-	listed, rest := strings.Count(body, "\n- "), 0
-	_, tail, _ := strings.Cut(body, "\nAnd ")
-	if _, err := fmt.Sscanf(tail, "%d more.", &rest); err != nil || listed+rest != 401 {
-		t.Errorf("%d listed and %d more (%v), want 401 together", listed, rest, err)
+	if _, err := fmt.Sscanf(tail, "%d more.", &rest); err != nil || len(lines)+rest != 401 {
+		t.Errorf("%d listed and %d more (%v), want 401 together", len(lines), rest, err)
+	}
+	if room := maxBodyRunes - len(body); room < 0 || room > 100+len(lines[0]) {
+		t.Errorf("the list leaves room for %d bytes, want less than one more line and the last sentence need", room)
 	}
 	if got := capNotices(all[:maxNotices]); len(got) != maxNotices || got[maxNotices-1].ID == "more" {
 		t.Errorf("%d notices came out as %d with the last one %q", maxNotices, len(got), got[len(got)-1].ID)
@@ -710,6 +719,7 @@ func TestLineDiff(t *testing.T) {
 		{"equal", []string{"x", "y"}, []string{"x", "y"}, nil},
 		{"replace in the middle", []string{"a", "b", "c"}, []string{"a", "B", "c"}, []string{"- b", "+ B"}},
 		{"insert", []string{"a", "c"}, []string{"a", "b", "c"}, []string{"+ b"}},
+		{"a line that stands twice", []string{"x", "y", "x"}, []string{"x", "x"}, []string{"- y"}},
 		{"delete and keep order", []string{"a", "b", "c", "d"}, []string{"a", "d", "e"}, []string{"- b", "- c", "+ e"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -757,10 +767,10 @@ func TestLineDiffIsTheShortest(t *testing.T) {
 }
 
 func TestDiffBlockSaysWhatItLeavesOut(t *testing.T) {
-	lines := []string{"+ a", "+ b", "+ c"}
+	lines := []string{"+ a", "+ b", "+ c", "+ d"}
 	for limit, want := range map[int]string{
-		3: "```diff\n+ a\n+ b\n+ c\n```",
-		2: "```diff\n+ a\n+ b\n```\n\n1 more changed lines; the compare link lists them.",
+		4: "```diff\n+ a\n+ b\n+ c\n+ d\n```",
+		2: "```diff\n+ a\n+ b\n```\n\n2 more changed lines; the compare link lists them.",
 	} {
 		if got := diffBlock(lines, limit); got != want {
 			t.Errorf("at most %d: %q, want %q", limit, got, want)

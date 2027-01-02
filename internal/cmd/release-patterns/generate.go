@@ -290,14 +290,11 @@ func (g *generator) format(ctx context.Context, f *formatDecl) {
 			continue
 		}
 		gf := genFormat{decl: f, kind: g.m.formatKind(upstream), file: &file}
-		before := len(g.refusals)
 		g.formatSpecs(&gf, cf.Specifications)
 		if f.Codec != "" && !g.codecs[f.Codec] {
 			g.refuse(&refusal{id: f.ID, reason: fmt.Sprintf("%q is not a releasename.Codec", f.Codec)})
 		}
-		if len(g.refusals) == before {
-			g.formats = append(g.formats, gf)
-		}
+		g.formats = append(g.formats, gf)
 	}
 }
 
