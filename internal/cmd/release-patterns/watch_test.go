@@ -365,6 +365,26 @@ func TestNoticeNewFileUnderAnImportedStem(t *testing.T) {
 	})
 }
 
+func TestNoticeNewFileBehindAnImportedOne(t *testing.T) {
+	u := newWatchUpstream()
+	for _, ref := range []string{recordedP, commitH} {
+		u.put(trashRepo, ref, radarrCF+"/hulu.json", cfJSON("hulu-id", `\bhulu\b`, 1))
+	}
+	u.atHead(trashRepo, sonarrCF+"/hulu.json", cfJSON("hulu-s-id", `\bhulu\b`, 1))
+	m := watchManifest(radarrCF)
+	m["custom_formats"] = append(m["custom_formats"].([]any), map[string]any{
+		"id": "streaming/hulu", "label": "HULU",
+		"files": map[string]any{"radarr": map[string]any{"path": radarrCF + "/hulu.json", "trash_id": "hulu-id", "specs": []string{"Name"}}},
+	})
+	got, err := tryNotices(t, u, m)
+	if err != nil || !slices.Equal(ids(got), []string{"trash-guides-new-hulu"}) {
+		t.Fatalf("got %v, %v, want the new file of Sonarr alone", ids(got), err)
+	}
+	if !strings.Contains(got[0].Body, "**Sonarr**") || !strings.Contains(got[0].Body, "- New file.") {
+		t.Errorf("body:\n%s", got[0].Body)
+	}
+}
+
 func TestNoticeClassDigest(t *testing.T) {
 	u := newWatchUpstream()
 	u.atHead(trashRepo, sonarrCF+"/dts-x.json", cfJSON("dtsx-id", `\bDTS[-.]?X\b`, 1))
@@ -457,6 +477,23 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		}
 		if n.Title != "Sonarr QualityParser.cs logic changed outside the imported patterns" || !slices.Equal(n.Labels, []string{"candidate"}) || n.Upstream != sonarrRp {
 			t.Errorf("got %q %v %s", n.Title, n.Labels, n.Upstream)
+		}
+	})
+	t.Run("a declaration with the name of one imported from another file is a change", func(t *testing.T) {
+		u := newWatchUpstream()
+		withEnum := func(member string) string { return watchParser + "enum QualitySource { " + member + " }\n" }
+		u.put(sonarrRp, recordedP, parserPath, withEnum("Disc"))
+		u.atHead(sonarrRp, parserPath, withEnum("Tape"))
+		if got := runNotices(t, u); !slices.Equal(ids(got), []string{"sonarr-logic-qualityparser-cs"}) {
+			t.Errorf("got %v", ids(got))
+		}
+	})
+	t.Run("a file that was not there before", func(t *testing.T) {
+		u := newWatchUpstream()
+		delete(u.files, sonarrRp+"@"+recordedP+"/"+parserPath)
+		got := runNotices(t, u)
+		if len(got) != 1 || !strings.Contains(got[0].Body, "The file is new since `"+recordedP[:7]+"`.") {
+			t.Errorf("got %v", got)
 		}
 	})
 	t.Run("a directive edit inside an imported declaration is a change", func(t *testing.T) {
