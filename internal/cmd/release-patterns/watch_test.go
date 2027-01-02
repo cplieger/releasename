@@ -370,6 +370,7 @@ func TestNoticeNewFileBehindAnImportedOne(t *testing.T) {
 	for _, ref := range []string{recordedP, commitH} {
 		u.put(trashRepo, ref, radarrCF+"/hulu.json", cfJSON("hulu-id", `\bhulu\b`, 1))
 	}
+	u.atHead(trashRepo, radarrCF+"/hulu.json", cfJSON("hulu-id", `\bhulu[.]tv\b`, 1))
 	u.atHead(trashRepo, sonarrCF+"/hulu.json", cfJSON("hulu-s-id", `\bhulu\b`, 1))
 	m := watchManifest(radarrCF)
 	m["custom_formats"] = append(m["custom_formats"].([]any), map[string]any{
@@ -380,7 +381,7 @@ func TestNoticeNewFileBehindAnImportedOne(t *testing.T) {
 	if err != nil || !slices.Equal(ids(got), []string{"trash-guides-new-hulu"}) {
 		t.Fatalf("got %v, %v, want the new file of Sonarr alone", ids(got), err)
 	}
-	if !strings.Contains(got[0].Body, "**Sonarr**") || !strings.Contains(got[0].Body, "- New file.") {
+	if b := got[0].Body; !strings.Contains(b, "**Sonarr**, `"+sonarrCF+"/hulu.json`") || !strings.Contains(b, "- New file.") || strings.Contains(b, "**Radarr**") {
 		t.Errorf("body:\n%s", got[0].Body)
 	}
 }
@@ -484,15 +485,16 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		withEnum := func(member string) string { return watchParser + "enum QualitySource { " + member + " }\n" }
 		u.put(sonarrRp, recordedP, parserPath, withEnum("Disc"))
 		u.atHead(sonarrRp, parserPath, withEnum("Tape"))
-		if got := runNotices(t, u); !slices.Equal(ids(got), []string{"sonarr-logic-qualityparser-cs"}) {
-			t.Errorf("got %v", ids(got))
+		got := runNotices(t, u)
+		if len(got) != 1 || got[0].ID != "sonarr-logic-qualityparser-cs" || !strings.Contains(got[0].Body, "- enum QualitySource { Disc }\n+ enum QualitySource { Tape }") {
+			t.Errorf("got %v", got)
 		}
 	})
 	t.Run("a file that was not there before", func(t *testing.T) {
 		u := newWatchUpstream()
 		delete(u.files, sonarrRp+"@"+recordedP+"/"+parserPath)
 		got := runNotices(t, u)
-		if len(got) != 1 || !strings.Contains(got[0].Body, "The file is new since `"+recordedP[:7]+"`.") {
+		if len(got) != 1 || got[0].ID != "sonarr-logic-qualityparser-cs" || !strings.Contains(got[0].Body, "The file is new since `"+recordedP[:7]+"`.") {
 			t.Errorf("got %v", got)
 		}
 	})
