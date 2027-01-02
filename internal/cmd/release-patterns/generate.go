@@ -290,11 +290,12 @@ func (g *generator) format(ctx context.Context, f *formatDecl) {
 			continue
 		}
 		gf := genFormat{decl: f, kind: g.m.formatKind(upstream), file: &file}
-		ok := g.formatSpecs(&gf, cf.Specifications)
+		before := len(g.refusals)
+		g.formatSpecs(&gf, cf.Specifications)
 		if f.Codec != "" && !g.codecs[f.Codec] {
-			ok = !g.refuse(&refusal{id: f.ID, reason: fmt.Sprintf("%q is not a releasename.Codec", f.Codec)}) && ok
+			g.refuse(&refusal{id: f.ID, reason: fmt.Sprintf("%q is not a releasename.Codec", f.Codec)})
 		}
-		if ok {
+		if len(g.refusals) == before {
 			g.formats = append(g.formats, gf)
 		}
 	}
@@ -303,23 +304,19 @@ func (g *generator) format(ctx context.Context, f *formatDecl) {
 // formatSpecs keys each spec by its position among the specs emitted, which
 // is where upstream's oracle finds it, so a policy spec before a codec
 // family's spec cannot shift the family's key.
-func (g *generator) formatSpecs(gf *genFormat, specs []cfSpec) bool {
-	ok := true
+func (g *generator) formatSpecs(gf *genFormat, specs []cfSpec) {
 	for i := range specs {
 		s := &specs[i]
 		id := specKey(gf.decl.ID, gf.kind, len(gf.specs))
 		if gf.decl.Codec != "" {
 			if s.Name != gf.file.Family {
-				ok = !g.refuse(checkPolicy(id, s, gf.file.Policy)) && ok
+				g.refuse(checkPolicy(id, s, gf.file.Policy))
 				continue
 			}
-			ok = !g.refuse(checkFamily(id, s)) && ok
+			g.refuse(checkFamily(id, s))
 		}
-		gsp, good := g.spec(id, s)
-		ok = ok && good
-		gf.specs = append(gf.specs, gsp)
+		gf.specs = append(gf.specs, g.spec(id, s))
 	}
-	return ok
 }
 
 func checkFamily(id string, s *cfSpec) *refusal {
@@ -342,34 +339,37 @@ func checkPolicy(id string, s *cfSpec, policy []policySpec) *refusal {
 }
 
 // spec reads one specification; id is its specKey.
-func (g *generator) spec(id string, spec *cfSpec) (genSpec, bool) {
+func (g *generator) spec(id string, spec *cfSpec) genSpec {
 	kind := strings.Fields(id)[1]
 	gs := genSpec{spec: *spec, kind: specKinds[spec.Implementation]}
 	switch gs.kind {
 	case "":
-		return gs, !g.refuse(&refusal{id: id, reason: fmt.Sprintf("spec %s: %s is not read", spec.Name, spec.Implementation)})
+		g.refuse(&refusal{id: id, reason: fmt.Sprintf("spec %s: %s is not read", spec.Name, spec.Implementation)})
+		return gs
 	case "source":
 		member, r := sourceValue(id, spec, g.enums[kind])
 		if g.refuse(r) {
-			return gs, false
+			return gs
 		}
 		gs.rule, gs.sources = "data "+member, g.m.sourceEnum(kind).Members[member]
 		if len(gs.sources) == 0 {
-			return gs, !g.refuse(&refusal{id: id, reason: fmt.Sprintf("spec %s: a Source condition on %s is not read: remux is read apart from the source", spec.Name, member)})
+			g.refuse(&refusal{id: id, reason: fmt.Sprintf("spec %s: a Source condition on %s is not read: remux is read apart from the source", spec.Name, member)})
 		}
-		return gs, true
+		return gs
 	}
 	var pattern string
 	if err := json.Unmarshal(spec.Value, &pattern); err != nil {
-		return gs, !g.refuse(&refusal{id: id, reason: fmt.Sprintf("spec %s: value is not a string", spec.Name)})
+		g.refuse(&refusal{id: id, reason: fmt.Sprintf("spec %s: value is not a string", spec.Name)})
+		return gs
 	}
 	g.originals[id] = original{Pattern: pattern, Options: []string{"IgnoreCase"}, Spec: spec.Name}
 	if _, err := netregex.Compile(pattern, netregex.Options{IgnoreCase: true}); err != nil {
-		return gs, !g.refuse(unsupportedPattern(id+" ("+spec.Name+")", pattern, err))
+		g.refuse(unsupportedPattern(id+" ("+spec.Name+")", pattern, err))
+		return gs
 	}
 	gs.pattern, gs.rule = pattern, asPublished
 	g.share[pattern] = gs.rule
-	return gs, true
+	return gs
 }
 
 func specKey(id, kind string, i int) string { return id + " " + kind + " " + strconv.Itoa(i) }

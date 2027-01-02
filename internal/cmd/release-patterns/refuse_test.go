@@ -649,6 +649,13 @@ func TestManifestPathsAreEscaped(t *testing.T) {
 func TestCheckText(t *testing.T) {
 	for in, ok := range map[string]bool{
 		`"\ud83d\ude00"`: true,
+		`"\ud800\udc00"`: true,
+		`"\udbff\udfff"`: true,
+		`"\ud7ff\ue000"`: true,
+		`"\ud800"`:       false,
+		`"\udbff"`:       false,
+		`"\udc00"`:       false,
+		`"\udfff"`:       false,
 		`"\\ud83d"`:      true,
 		`"\u00e9\n"`:     true,
 		`"\ud83d"`:       false,

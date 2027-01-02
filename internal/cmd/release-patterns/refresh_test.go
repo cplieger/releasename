@@ -29,7 +29,8 @@ type refreshModule struct {
 	noGolden  bool  // the golden run records nothing
 	sameLabel bool  // the golden run records the committed labels again
 	root      string
-	modules   []string // the module each golden run recorded in
+	modules   []string     // the module each golden run recorded in
+	log       bytes.Buffer // of the last refresh
 }
 
 func newRefreshModule(t *testing.T) *refreshModule {
@@ -108,7 +109,8 @@ func (m *refreshModule) refreshInto(t *testing.T, out, token string) error {
 		},
 		today: func() string { return fixtureToday },
 	}
-	return r.run(t.Context(), &bytes.Buffer{})
+	m.log.Reset()
+	return r.run(t.Context(), &m.log)
 }
 
 func readProposal(t *testing.T, out string) (changes []string, notices []notice) {
@@ -180,6 +182,11 @@ func TestRefreshProposesNothingWhenOnlyTheCommitsMove(t *testing.T) {
 		}
 		if got := readText(t, filepath.Join(out, "notices.json")); got != "[]\n" {
 			t.Errorf("notices.json %q", got)
+		}
+	})
+	t.Run("the log says so", func(t *testing.T) {
+		if got := m.log.String(); !strings.Contains(got, " moved from "+fixtureRecorded+" to ") || !strings.Contains(got, "\nno change proposed\n") {
+			t.Errorf("log:\n%s", got)
 		}
 	})
 	t.Run("no files, title or body", func(t *testing.T) {
@@ -715,8 +722,12 @@ func TestProposalLeavesOutNoticesThatStay(t *testing.T) {
 	m := &manifest{Upstreams: map[string]upstreamDecl{"sonarr": {Repo: fixtureRepo, Branch: "develop"}}}
 	at := map[string]string{"sonarr": fixtureHead}
 	changed := []changedFile{{name: generated, data: []byte("x")}}
-	if p := propose(m, at, at, "", changed, []notice{{Stays: true}}); len(p.changes) != 0 || len(p.notices) != 1 {
+	p := propose(m, at, at, "", changed, []notice{{Stays: true}})
+	if len(p.changes) != 0 || len(p.notices) != 1 {
 		t.Errorf("got %d changes and %d notices, want the notice alone", len(p.changes), len(p.notices))
+	}
+	if got, want := p.log(m, at, at, "share"), fixtureRepo+": develop is still at "+fixtureHead+"\nshare\nno change proposed\n1 notice\n"; got != want {
+		t.Errorf("log:\n%s\nwant:\n%s", got, want)
 	}
 	if p := propose(m, at, at, "", changed, []notice{{Stays: true}, {}}); !strings.Contains(p.body, "\n1 notice lists") || len(p.notices) != 2 {
 		t.Errorf("got %d notices and body:\n%s\nwant both, and one that the merge closes", len(p.notices), p.body)

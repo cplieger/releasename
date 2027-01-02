@@ -95,7 +95,7 @@ func watchManifest(radarrDir string) map[string]any {
 			}},
 		},
 		"watch": map[string]any{"classes": []any{
-			map[string]any{"key": "audio", "title": "audio", "reason": "releasename reads no audio facts.", "stems": []string{"dts*", "aac"}},
+			map[string]any{"key": "audio", "title": "sound and channel", "reason": "releasename reads no audio facts.", "stems": []string{"dts*", "aac"}},
 		}, "ports": []any{
 			map[string]any{"upstream": "sonarr", "path": portedPath, "go": "own.go: limits", "commit": portedAt},
 		}},
@@ -133,6 +133,8 @@ func newWatchUpstream() *watchUpstream {
 		}
 		u.put(sonarrRp, ref, parserPath, watchParser)
 		u.put(sonarrRp, ref, portedPath, watchPorted)
+		u.put(trashRepo, ref, sonarrCF+"/0-about.md", "no custom format, and the first file of its folder")
+		u.put(trashRepo, ref, radarrCF+"/0-about.md", "no custom format, and the first file of its folder")
 		u.put(trashRepo, ref, sonarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, radarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, sonarrCF+"/funi.json", cfJSON("funi-id", `\bfuni\b`, 1))
@@ -378,7 +380,7 @@ func TestNoticeClassDigest(t *testing.T) {
 		}
 	})
 	t.Run("labelled out of model", func(t *testing.T) {
-		if n.Title != "TRaSH audio formats changed (digest)" || !slices.Equal(n.Labels, []string{"out-of-model"}) {
+		if n.Title != "TRaSH sound and channel formats changed (digest)" || !strings.Contains(n.Body, "- Why it is watched: releasename reads no audio facts.\n") || !slices.Equal(n.Labels, []string{"out-of-model"}) {
 			t.Errorf("got %q %v", n.Title, n.Labels)
 		}
 	})
@@ -632,7 +634,49 @@ func TestReportBodyLeavesOutWholeSections(t *testing.T) {
 		if !strings.Contains(body, "\n\n4 more changes are too long to list here") || !strings.HasSuffix(body, "\n\nf\n") {
 			t.Errorf("tail %q", body[len(body)-120:])
 		}
+		if want := "i\n\n\n" + section; !strings.HasPrefix(body, want) {
+			t.Errorf("head %q, want %q", body[:60], want[:60])
+		}
 	})
+	t.Run("names what it has", func(t *testing.T) {
+		r := &report{intro: "i", footer: "f", file: "`F.cs`", why: "w", goCode: "`f.go`", sections: []string{"s"}}
+		if got, want := r.body(), "i\n\n- File: `F.cs`\n- Go code to compare: `f.go`\n- Why it is watched: w\n\ns\n\nf\n"; got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+}
+
+func TestTheLastNoticeCountsWhatItCannotList(t *testing.T) {
+	all := slices.Repeat([]notice{{Title: strings.Repeat("t", maxTitleRunes)}}, maxNotices+400)
+	got := capNotices(all)
+	body := got[maxNotices-1].Body
+	if n := len(body); n > maxBodyRunes || n < maxBodyRunes-1000 {
+		t.Errorf("the list has %d bytes, want nearly the %d there is room for", n, maxBodyRunes)
+	}
+	listed, rest := strings.Count(body, "\n- "), 0
+	_, tail, _ := strings.Cut(body, "\nAnd ")
+	if _, err := fmt.Sscanf(tail, "%d more.", &rest); err != nil || listed+rest != 401 {
+		t.Errorf("%d listed and %d more (%v), want 401 together", listed, rest, err)
+	}
+	if got := capNotices(all[:maxNotices]); len(got) != maxNotices || got[maxNotices-1].ID == "more" {
+		t.Errorf("%d notices came out as %d with the last one %q", maxNotices, len(got), got[len(got)-1].ID)
+	}
+}
+
+func TestSlug(t *testing.T) {
+	for in, want := range map[string]string{"AZ az.09": "az-az-09", "..a -- b..": "a-b", "é": ""} {
+		if got := slug(in); got != want {
+			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestBounded(t *testing.T) {
+	for in, want := range map[string]string{"äbc": "äbc", "äbcd": "äb…"} {
+		if got := bounded(in, 3); got != want {
+			t.Errorf("bounded(%q, 3) = %q, want %q", in, got, want)
+		}
+	}
 }
 
 func TestNoticeIDIsOneCIAccepts(t *testing.T) {
@@ -673,6 +717,54 @@ func TestLineDiff(t *testing.T) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// Every text of up to four lines, each of two kinds, against every other: a diff names no more
+// lines than it has to. The lines they share are counted by trying every choice of a's.
+func TestLineDiffIsTheShortest(t *testing.T) {
+	texts := [][]string{{}}
+	for i := 0; i < len(texts); i++ {
+		if t := texts[i]; len(t) < 4 {
+			texts = append(texts, append(slices.Clone(t), "x"), append(slices.Clone(t), "y"))
+		}
+	}
+	shared := func(a, b []string) (most int) {
+		for pick := range 1 << len(a) {
+			n, j := 0, 0
+			for i := range a {
+				if pick>>i&1 == 0 {
+					continue
+				}
+				k := slices.Index(b[j:], a[i])
+				if k < 0 {
+					n = 0
+					break
+				}
+				n, j = n+1, j+k+1
+			}
+			most = max(most, n)
+		}
+		return most
+	}
+	for _, a := range texts {
+		for _, b := range texts {
+			if got, want := lineDiff(a, b), len(a)+len(b)-2*shared(a, b); len(got) != want {
+				t.Errorf("lineDiff(%q, %q) = %q, want %d lines", a, b, got, want)
+			}
+		}
+	}
+}
+
+func TestDiffBlockSaysWhatItLeavesOut(t *testing.T) {
+	lines := []string{"+ a", "+ b", "+ c"}
+	for limit, want := range map[int]string{
+		3: "```diff\n+ a\n+ b\n+ c\n```",
+		2: "```diff\n+ a\n+ b\n```\n\n1 more changed lines; the compare link lists them.",
+	} {
+		if got := diffBlock(lines, limit); got != want {
+			t.Errorf("at most %d: %q, want %q", limit, got, want)
+		}
 	}
 }
 
